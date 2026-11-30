@@ -1,0 +1,168 @@
+// Settings: profile and targets, Google Drive sync, backup/restore, delete data.
+import * as db from '../db.js';
+import * as sync from '../sync.js';
+import { CONFIG } from '../config.js';
+import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr } from '../util.js';
+import { estimateTdee, weightTrend, trendAt } from '../calc.js';
+
+export default async function settingsView(el) {
+  const p = await db.getProfile();
+  const weights = await db.list('weight');
+  const tNow = trendAt(weightTrend(weights), todayStr());
+  const cid = await sync.clientId();
+  const connected = await sync.isConnected();
+
+  el.innerHTML = `
+    <div class="page-head"><h1>Settings</h1></div>
+    <div class="desk-grid">
+      <div class="col">
+        <section class="card">
+          <div class="card-head"><h2>Your profile</h2></div>
+          <div class="form-grid">
+            <label class="field"><span>Sex (for body-fat maths)</span><select id="s-sex"><option value="male" ${p.sex === 'male' ? 'selected' : ''}>Male</option><option value="female" ${p.sex === 'female' ? 'selected' : ''}>Female</option></select></label>
+            <label class="field"><span>Birth year</span><input id="s-by" type="number" inputmode="numeric" value="${p.birthYear ?? ''}" placeholder="2004"></label>
+            <label class="field"><span>Height</span><div class="input-suffix"><input id="s-h" type="number" inputmode="decimal" value="${p.heightCm ?? ''}" placeholder="172"><em>cm</em></div></label>
+            <label class="field"><span>Goal weight</span><div class="input-suffix"><input id="s-goal" type="number" inputmode="decimal" step="0.1" value="${p.goalWeight ?? ''}" placeholder="70"><em>kg</em></div></label>
+            <label class="field full"><span>Journey start date</span><input id="s-start" type="date" value="${p.startDate || weights[0]?.date || todayStr()}"></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Daily targets</h2><button class="btn sm" id="s-suggest">Suggest</button></div>
+          <div class="form-grid">
+            <label class="field full"><span>Calories</span><div class="input-suffix"><input id="s-kcal" type="number" inputmode="numeric" value="${p.kcalTarget ?? ''}"><em>kcal</em></div></label>
+            <label class="field"><span>Protein</span><div class="input-suffix"><input id="s-pro" type="number" inputmode="numeric" value="${p.proteinTarget ?? ''}"><em>g</em></div></label>
+            <label class="field"><span>Carbs (optional)</span><div class="input-suffix"><input id="s-carb" type="number" inputmode="numeric" value="${p.carbsTarget ?? ''}"><em>g</em></div></label>
+            <label class="field"><span>Fat (optional)</span><div class="input-suffix"><input id="s-fat" type="number" inputmode="numeric" value="${p.fatTarget ?? ''}"><em>g</em></div></label>
+          </div>
+          <p class="small muted" id="s-sugg-msg" style="margin-top:8px"></p>
+          <button class="btn primary block" id="s-save" style="margin-top:10px">Save profile and targets</button>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="card">
+          <div class="card-head"><h2>${icon('cloud')} Google Drive sync</h2><span class="row small"><span class="sync-dot" id="sy-dot"></span><span id="sy-state"></span></span></div>
+          <p class="small muted">Keeps your phone and laptop in step. Data goes to a hidden app folder in your <b>personal</b> Google Drive, which only this app can open. Nothing goes to any other server.</p>
+          <label class="field" style="margin-top:12px"><span>Google OAuth Client ID</span>
+            <input id="sy-cid" value="${esc(cid)}" placeholder="1234567890-abc123.apps.googleusercontent.com" spellcheck="false" autocomplete="off" style="font-family:var(--mono);font-size:12px">
+            <span class="hint">One-time setup, about 10 minutes. Follow SETUP-GOOGLE-DRIVE.md in the app folder.</span></label>
+          <div class="row wrap" style="margin-top:10px">
+            ${connected ? `<button class="btn primary" id="sy-now">${icon('cloud', 'ic-sm')} Sync now</button><button class="btn ghost" id="sy-off">Disconnect</button>`
+              : `<button class="btn primary" id="sy-connect">Connect Google Drive</button>`}
+          </div>
+          <p class="small" id="sy-msg" style="margin-top:8px"></p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Backup</h2></div>
+          <p class="small muted">Download everything (including photos) as one file, or restore from one. Restoring merges: it never deletes newer entries.</p>
+          <div class="row wrap" style="margin-top:10px">
+            <button class="btn" id="bk-export">${icon('upload', 'ic-sm')} Download backup</button>
+            <label class="btn">Restore backup<input type="file" id="bk-import" accept=".json,application/json" hidden></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Danger zone</h2></div>
+          <p class="small muted">Deletes all data on <b>this device</b>. Your Google Drive copy stays, so syncing again brings it back.</p>
+          <button class="btn danger" id="dz-wipe" style="margin-top:10px">${icon('trash', 'ic-sm')} Delete data on this device</button>
+        </section>
+        <p class="tiny faint" style="text-align:center">LeanLog ${esc(CONFIG.version)} · your data stays on your devices and your Google Drive</p>
+      </div>
+    </div>`;
+
+  // ---- profile ----
+  $('#s-suggest', el).onclick = () => {
+    const prof = readProfile();
+    const kg = tNow || weights[weights.length - 1]?.kg;
+    const tdee = estimateTdee(prof, kg);
+    if (!tdee) { $('#s-sugg-msg', el).textContent = 'Fill in sex, birth year, height and log a weight first.'; return; }
+    const kcal = Math.round((tdee - 500) / 50) * 50;
+    const pro = Math.round(((prof.goalWeight || kg) * 2) / 5) * 5;
+    const fat = Math.round((kcal * 0.25) / 9 / 5) * 5;
+    const carbs = Math.max(0, Math.round((kcal - pro * 4 - fat * 9) / 4 / 5) * 5);
+    $('#s-kcal', el).value = kcal; $('#s-pro', el).value = pro; $('#s-fat', el).value = fat; $('#s-carb', el).value = carbs;
+    $('#s-sugg-msg', el).innerHTML = `Estimated maintenance is about <b>${fmt(Math.round(tdee / 50) * 50)} kcal</b>. Suggested target is 500 below that (about 0.45 kg a week), with 2 g protein per kg of goal weight. Once you've logged 2–3 weeks, Progress shows your real maintenance and you can adjust.`;
+  };
+  const readProfile = () => ({
+    ...p, sex: $('#s-sex', el).value, birthYear: num($('#s-by', el).value), heightCm: num($('#s-h', el).value),
+    goalWeight: num($('#s-goal', el).value), startDate: $('#s-start', el).value || null,
+    kcalTarget: num($('#s-kcal', el).value), proteinTarget: num($('#s-pro', el).value),
+    carbsTarget: num($('#s-carb', el).value), fatTarget: num($('#s-fat', el).value),
+  });
+  $('#s-save', el).onclick = async () => { await db.saveProfile(readProfile()); toast('Profile saved'); };
+
+  // ---- sync ----
+  const msg = (t, cls = 'muted') => { const m = $('#sy-msg', el); if (m) { m.className = 'small ' + cls; m.textContent = t; } };
+  const unsub = sync.onStatus(s => {
+    const dot = $('#sy-dot', el), st = $('#sy-state', el);
+    if (!dot) return;
+    dot.className = 'sync-dot ' + ({ ok: 'ok', busy: 'busy', err: 'err', auth: '' }[s.state] || '');
+    st.textContent = s.state === 'off' ? 'Not connected' : s.state === 'busy' ? (s.msg || 'Syncing…') : s.state === 'err' ? 'Error' : s.state === 'auth' ? 'Sign-in needed' : s.last ? 'Synced ' + ago(s.last) : 'Connected';
+    if (s.state === 'err' || s.state === 'auth') msg(s.msg, s.state === 'err' ? 'err' : 'muted');
+  });
+  const saveCid = async () => { const v = $('#sy-cid', el).value.trim(); if (v !== (await sync.clientId())) await sync.setClientId(v); return v; };
+  const btnConnect = $('#sy-connect', el);
+  if (btnConnect) btnConnect.onclick = async () => {
+    const v = await saveCid();
+    if (!/\.apps\.googleusercontent\.com$/.test(v)) { msg('Paste the Client ID first. It ends in .apps.googleusercontent.com', 'err'); return; }
+    try { msg('Opening Google sign-in…'); await sync.connect(); msg('Connected. Your data is backed up to Google Drive.', 'good'); settingsView(el); }
+    catch (e) { msg(e.message, 'err'); }
+  };
+  const btnNow = $('#sy-now', el);
+  if (btnNow) btnNow.onclick = async () => {
+    await saveCid();
+    try { const r = await sync.syncNow(); msg(r ? `Done.${r.up ? ` Uploaded ${r.up} photo${r.up > 1 ? 's' : ''}.` : ''}${r.down ? ` Downloaded ${r.down} photo${r.down > 1 ? 's' : ''}.` : ''}` : '', 'good'); }
+    catch (e) { msg(e.message, 'err'); }
+  };
+  const btnOff = $('#sy-off', el);
+  if (btnOff) btnOff.onclick = async () => {
+    if (await confirmSheet('Stop syncing this device? Your data stays here and on Google Drive.', { ok: 'Disconnect', danger: false })) { await sync.disconnect(); settingsView(el); }
+  };
+
+  // ---- backup ----
+  $('#bk-export', el).onclick = async () => {
+    toast('Preparing backup…');
+    const records = await db.allRaw();
+    const photos = {};
+    for (const r of records.filter(r => r.type === 'photo' && !r.deleted)) {
+      const b = await db.getBlob(r.id);
+      if (b) photos[r.id] = await blobToDataUrl(b);
+    }
+    const blob = new Blob([JSON.stringify({ app: 'leanlog', version: 1, exportedAt: new Date().toISOString(), records, photos })], { type: 'application/json' });
+    downloadBlob(blob, `leanlog-backup-${todayStr()}.json`);
+  };
+  $('#bk-import', el).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'leanlog' || !Array.isArray(j.records)) throw new Error('Not a LeanLog backup file');
+      const n = await db.mergeRaw(j.records);
+      let ph = 0;
+      for (const [id, url] of Object.entries(j.photos || {})) { if (!(await db.getBlob(id))) { await db.putBlob(id, await (await fetch(url)).blob()); ph++; } }
+      toast(`Restored ${n} entries and ${ph} photos`);
+      settingsView(el);
+    } catch (err) { toast("Couldn't restore: " + err.message, 4000); }
+  };
+
+  // ---- wipe ----
+  $('#dz-wipe', el).onclick = async () => {
+    if (await confirmSheet('Delete all LeanLog data on this device? Photos that aren’t synced or backed up will be lost for good.', { ok: 'Delete everything' })) {
+      await db.wipeAll(); await sync.disconnect(); toast('Deleted'); location.hash = '#/today';
+    }
+  };
+
+  return () => unsub();
+}
+
+function ago(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+export { ago };
+
+function blobToDataUrl(b) { return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
