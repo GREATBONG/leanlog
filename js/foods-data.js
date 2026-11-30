@@ -264,7 +264,17 @@ const RAW = [
   ['Peanut butter', '1 tbsp', 16, 95, 4, 3, 8, ''],
 ];
 
-export const FOODS = RAW.map(([name, serving, g, kcal, protein, carbs, fat, alias], i) => ({
+import { INDB } from './foods-indb.js';
+
+const LIB = RAW.map(([name, serving, g, kcal, protein, carbs, fat, alias], i) => ({
   id: 'lib-' + i, src: 'lib', name, serving, g, kcal, protein, carbs, fat,
   _s: (name + ' ' + alias).toLowerCase(),
 }));
+
+// ~880 more recipes from the Indian Nutrient Databank (see foods-indb.js for source and notes).
+const INDB_FOODS = INDB.map(([name, serving, g, kcal, protein, carbs, fat], i) => ({
+  id: 'indb-' + i, src: 'indb', name, serving, g, kcal, protein, carbs, fat,
+  _s: name.toLowerCase().replace(/[()/]/g, ' '),
+}));
+
+export const FOODS = [...LIB, ...INDB_FOODS];

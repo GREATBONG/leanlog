@@ -182,7 +182,7 @@ async function addFoodSheet(date, meal, onDone) {
   if (changed) onDone();
 }
 
-function srcLabel(s) { return { lib: 'Library', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
+function srcLabel(s) { return { lib: 'Library', indb: 'INDB', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
 
 function buildRecents(rows) {
   const map = new Map();
@@ -219,6 +219,7 @@ function search(query, custom, recents) {
     }
     if (f._recent) s += 3;
     if (f.src === 'cfood') s += 2;
+    if (f.src === 'lib') s += 1; // hand-checked home portions win ties
     scored.push([s, f]);
   }
   return scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length).slice(0, 40).map(x => x[1]);

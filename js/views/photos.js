@@ -1,6 +1,6 @@
 // Progress photos: camera with "ghost" overlay of your last photo, timeline, before/after compare.
 import * as db from '../db.js';
-import { $, $$, esc, fmt, fmtDay, fmtDate, today as todayStr, icon, uid, toast, confirmSheet, daysBetween } from '../util.js';
+import { $, $$, esc, fmt, signed, fmtDay, fmtDate, today as todayStr, icon, uid, toast, confirmSheet, daysBetween, sheet, downloadBlob } from '../util.js';
 
 export const POSES = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']];
 const urlCache = new Map();
@@ -17,6 +17,7 @@ export function forgetPhotoUrl(id) { const u = urlCache.get(id); if (u) URL.revo
 
 let pose = 'front';
 let selA = null, selB = null;
+let mode = 'slider';
 
 export default async function photosView(el, { arg, params }) {
   if (arg === 'camera') return camera(el, params);
@@ -40,18 +41,23 @@ export default async function photosView(el, { arg, params }) {
     ${list.length >= 2 ? `
       <div class="desk-grid">
         <div class="col"><section class="card">
-          <div class="card-head"><h2>Before and after</h2><span class="small muted">${A && B ? `${Math.abs(daysBetween(A.date, B.date))} days apart` : ''}</span></div>
+          <div class="card-head"><h2>Before and after</h2>
+            <div class="seg" id="cmp-mode"><button data-mode="slider" class="${mode === 'slider' ? 'on' : ''}">Slider</button><button data-mode="side" class="${mode === 'side' ? 'on' : ''}">Side by side</button></div></div>
+          <p class="small muted" style="margin:-4px 0 10px">${A && B ? `${Math.abs(daysBetween(A.date, B.date))} days apart` : ''}${A && B && wBy[A.date] && wBy[B.date] ? ` · ${signed(wBy[B.date] - wBy[A.date], 1)} kg` : ''}</p>
+          ${mode === 'side' ? `<div class="side-by-side" style="max-width:520px">
+            <figure><img src="${urls[A.id]}" alt="Before"><figcaption>${esc(cap(A))}</figcaption></figure>
+            <figure><img src="${urls[B.id]}" alt="After"><figcaption>${esc(cap(B))}</figcaption></figure></div>` : `
           <div class="compare" id="cmp" style="max-width:420px">
             <img src="${urls[A.id]}" alt="Before">
             <div class="after-wrap" id="cmp-after" style="clip-path:inset(0 0 0 50%)"><img src="${urls[B.id]}" alt="After"></div>
             <div class="handle" id="cmp-h" style="left:50%"></div>
             <span class="tag" style="left:8px">${esc(cap(A))}</span><span class="tag" style="right:8px">${esc(cap(B))}</span>
           </div>
-          <input type="range" id="cmp-r" min="0" max="100" value="50" aria-label="Drag to compare" style="margin-top:10px;padding:0;min-height:0">
+          <input type="range" id="cmp-r" min="0" max="100" value="50" aria-label="Drag to compare" style="margin-top:10px;padding:0;min-height:0">`}
           <p class="tiny faint" style="margin-top:4px">In the timeline, tap a photo to set "before". Hold one, or right-click it, to set "after".</p>
         </section></div>
         <div class="col"><section class="card">
-          <div class="card-head"><h2>Timeline</h2></div>
+          <div class="card-head"><h2>Timeline</h2><button class="btn sm" id="tl-video">${icon('photo', 'ic-sm')} Make timelapse</button></div>
           <div class="ph-grid">${list.map(p => `<button data-ph="${p.id}" class="${p.id === selA || p.id === selB ? 'sel' : ''}" aria-label="${esc(cap(p))}">
             <img src="${urls[p.id]}" alt="" loading="lazy"><span class="d">${esc(fmtDate(p.date))}</span></button>`).join('')}</div>
         </section></div>
@@ -63,6 +69,9 @@ export default async function photosView(el, { arg, params }) {
   el.onclick = e => {
     const p = e.target.closest('[data-pose]');
     if (p) { pose = p.dataset.pose; photosView(el, {}); return; }
+    const m = e.target.closest('[data-mode]');
+    if (m) { mode = m.dataset.mode; photosView(el, {}); return; }
+    if (e.target.closest('#tl-video')) { timelapseSheet(list, wBy); return; }
     const ph = e.target.closest('[data-ph]');
     if (ph) { selA = ph.dataset.ph; photosView(el, {}); }
   };
@@ -233,4 +242,88 @@ async function camera(el, params) {
   await loadGhost();
   start();
   return () => { closed = true; stream && stream.getTracks().forEach(t => t.stop()); };
+}
+
+// ---------- timelapse video ----------
+// Plays your photos in order with date and weight, recorded to a video file in the browser.
+function pickMime() {
+  const opts = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  return opts.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || null;
+}
+
+function timelapseSheet(list, wBy) {
+  return sheet({
+    title: 'Timelapse',
+    render(body, close) {
+      const mime = pickMime();
+      body.innerHTML = `
+        <p class="small muted" style="margin-bottom:10px">${list.length} photos, oldest first, with date and weight on each frame.</p>
+        <label class="field"><span>Speed</span><select id="tl-speed"><option value="250">Fast (4 photos/sec)</option><option value="400" selected>Normal</option><option value="700">Slow</option></select></label>
+        <canvas id="tl-c" width="540" height="720" style="width:100%;max-width:360px;display:block;margin:12px auto;border-radius:10px;background:#000"></canvas>
+        <p class="small" id="tl-msg" style="text-align:center;min-height:20px"></p>
+        <div class="row" style="margin-top:8px"><button class="btn grow" id="tl-play">Preview</button>
+          <button class="btn primary grow" id="tl-make" ${mime ? '' : 'disabled'}>Save video</button></div>
+        ${mime ? '' : '<p class="tiny faint" style="margin-top:6px">This browser can\'t record video. Try Chrome.</p>'}`;
+      const c = $('#tl-c', body), g = c.getContext('2d'), msg = $('#tl-msg', body);
+      let stop = false;
+      const imgs = [];
+      const load = async () => {
+        if (imgs.length) return;
+        for (const p of list) {
+          const url = await photoUrl(p.id); if (!url) continue;
+          const im = new Image(); im.src = url; await im.decode().catch(() => {});
+          imgs.push({ im, p });
+        }
+      };
+      const first = list[0];
+      const draw = ({ im, p }) => {
+        g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+        // cover-fit 3:4
+        const r = Math.max(c.width / im.naturalWidth, c.height / im.naturalHeight);
+        const w = im.naturalWidth * r, h = im.naturalHeight * r;
+        g.drawImage(im, (c.width - w) / 2, (c.height - h) / 2, w, h);
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - 70, c.width, 70);
+        g.fillStyle = '#fff'; g.font = '600 26px system-ui, sans-serif'; g.textBaseline = 'middle';
+        g.fillText(fmtDate(p.date, { day: 'numeric', month: 'short', year: 'numeric' }), 20, c.height - 35);
+        const kg = wBy[p.date];
+        if (kg) {
+          const d0 = wBy[first.date];
+          const t = `${fmt(kg, 1)} kg${d0 && p !== first ? `  (${signed(kg - d0, 1)})` : ''}`;
+          g.textAlign = 'right'; g.fillText(t, c.width - 20, c.height - 35); g.textAlign = 'left';
+        }
+        g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 18px system-ui, sans-serif'; g.fillText('LeanLog', 20, 30);
+      };
+      const play = async () => {
+        await load();
+        const ms = +$('#tl-speed', body).value;
+        for (const f of imgs) { if (stop) return; draw(f); await new Promise(r => setTimeout(r, ms)); }
+        if (imgs.length) await new Promise(r => setTimeout(r, 900)); // hold the last frame
+      };
+      $('#tl-play', body).onclick = async () => { msg.textContent = 'Loading photos…'; await load(); msg.textContent = ''; play(); };
+      $('#tl-make', body).onclick = async () => {
+        const btn = $('#tl-make', body); btn.disabled = true;
+        msg.textContent = 'Recording…';
+        await load();
+        if (!imgs.length) { msg.textContent = 'No photos on this device yet.'; btn.disabled = false; return; }
+        draw(imgs[0]);
+        const stream = c.captureStream(30);
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+        const chunks = [];
+        rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+        const done = new Promise(r => { rec.onstop = r; });
+        rec.start(200);
+        await play();
+        rec.stop(); await done;
+        stream.getTracks().forEach(t => t.stop());
+        const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+        downloadBlob(new Blob(chunks, { type: mime.split(';')[0] }), `leanlog-${pose}-timelapse.${ext}`);
+        msg.textContent = `Saved as .${ext}. Check your downloads.`;
+        btn.disabled = false;
+      };
+      const obs = new MutationObserver(() => { if (!document.body.contains(body)) { stop = true; obs.disconnect(); } });
+      obs.observe(document.getElementById('sheet-root'), { childList: true });
+      load().then(() => imgs[0] && draw(imgs[0]));
+      void close;
+    },
+  });
 }

@@ -4,5 +4,5 @@
 // You can also paste it in Settings instead of editing this file.
 export const CONFIG = {
   googleClientId: '',
-  version: '1.0.1',
+  version: '1.1.0',
 };

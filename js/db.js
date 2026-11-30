@@ -117,6 +117,7 @@ export const DEFAULT_PROFILE = {
   sex: 'male', heightCm: null, birthYear: null,
   startWeight: null, goalWeight: null,
   kcalTarget: 2000, proteinTarget: 130, carbsTarget: null, fatTarget: null,
+  goalRate: 0.5, // kg lost per week you're aiming for
   units: 'kg', startDate: null,
 };
 

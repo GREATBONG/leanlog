@@ -20,8 +20,19 @@ Then open http://localhost:8770.
   (US Navy tape method or your scale's number), measurements, strength, and a weekly summary
 - **Settings**: profile, suggested targets, Google Drive sync, backup and restore
 
+## Phase 2 additions
+- **Weekly check-in**: an automatic report each week with a verdict against your goal pace, eating and
+  training stats, personal bests, measurement changes, this week's photo next to last week's, coaching
+  tips, a one-tap calorie target update based on your real maintenance, and a weekly note
+- **Goal pace** (0.25–1 kg a week) drives suggested targets
+- **Consistency calendar**: 12 weeks of what you logged each day
+- **Per-exercise strength charts**: tap an exercise in Progress
+- **Photos**: side-by-side mode and a timelapse video you can save
+- **About 880 more Indian recipes** from the Indian Nutrient Databank (INDB, 2024)
+
 ## Files
-- `js/foods-data.js`: the food library (easy to add to)
+- `js/foods-data.js`: the hand-written food library (easy to add to)
+- `js/foods-indb.js`: recipes from the Indian Nutrient Databank, converted per serving (source and notes at the top)
 - `js/sync.js`: Google Drive sync (see SETUP-GOOGLE-DRIVE.md)
 - `js/calc.js`: trend, body fat, maintenance maths
 - `sw.js`: offline cache. Bump `VERSION` when you change files.

@@ -102,3 +102,22 @@ export function weekKey(dateS) {
   const dow = (d.getDay() + 6) % 7;
   return addDays(dateS, -dow);
 }
+
+/** Calorie target that loses `rateKgWk` per week from a maintenance estimate, rounded to 25 kcal. */
+export function targetForRate(maintenance, rateKgWk) {
+  if (!maintenance) return null;
+  return Math.round((maintenance - (rateKgWk * 7700) / 7) / 25) * 25;
+}
+
+/** Highest e1RM per exercise (lowercased name) across workouts strictly before `date`. */
+export function bestLiftsBefore(workouts, date) {
+  const best = {};
+  for (const w of workouts) {
+    if (w.date >= date) continue;
+    for (const e of w.exercises || []) {
+      const k = (e.name || '').toLowerCase(); if (!k) continue;
+      for (const s of e.sets || []) { const v = e1rm(s.kg, s.reps); if (v && v > (best[k] || 0)) best[k] = v; }
+    }
+  }
+  return best;
+}

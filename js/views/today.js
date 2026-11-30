@@ -6,6 +6,7 @@ import { dateNav, weightSheet, measureSheet } from './shared.js';
 import { photoUrl } from './photos.js';
 import * as sync from '../sync.js';
 import { ago } from './settings.js';
+import { lastReviewWeek } from './review.js';
 
 let unsubSync = null;
 
@@ -43,6 +44,9 @@ export default async function todayView(el, { arg }) {
     <span class="num">${fmt(v)}${t ? ` / ${fmt(t)}` : ''} g</span></div>`;
 
   const photoThumbs = await Promise.all(photos.map(async p => ({ p, url: await photoUrl(p.id) })));
+  // Weekly check-in banner: the last finished week has weigh-ins and hasn't been opened on this device.
+  const rw = lastReviewWeek();
+  const showReview = date === todayStr() && (await db.kvGet('reviewSeen')) !== rw && weights.some(w => w.date >= rw && w.date <= addDays(rw, 6));
 
   el.innerHTML = `
     <div class="page-head">
@@ -55,6 +59,10 @@ export default async function todayView(el, { arg }) {
     ${!profile.heightCm || !profile.goalWeight ? `
       <a class="card tap" href="#/settings" style="display:block;text-decoration:none;color:inherit;margin-bottom:12px;border-color:var(--accent)">
         <div class="row between"><div><h3>Set up your profile</h3><p class="muted small">Height, goal weight and calorie target. It takes a minute.</p></div>${icon('right')}</div>
+      </a>` : ''}
+    ${showReview ? `
+      <a class="card tap" href="#/review/${rw}" style="display:block;text-decoration:none;color:inherit;margin-bottom:12px;background:var(--accent-bg);border-color:transparent">
+        <div class="row between" style="color:var(--accent-text)"><div><h3>Your weekly check-in is ready</h3><p class="small">How last week went, with tips and a check on your calorie target.</p></div>${icon('right')}</div>
       </a>` : ''}
 
     <div class="desk-grid">

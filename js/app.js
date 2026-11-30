@@ -8,8 +8,9 @@ import train from './views/train.js';
 import progress from './views/progress.js';
 import photos from './views/photos.js';
 import settings from './views/settings.js';
+import review from './views/review.js';
 
-const routes = { today, food, train, progress, photos, settings };
+const routes = { today, food, train, progress, photos, settings, review };
 let currentHash = null;
 let cleanup = null;
 let rendering = Promise.resolve();
@@ -29,7 +30,8 @@ export function render() {
 
 async function doRender() {
   const { name, arg, params } = parseHash();
-  $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+  const navName = name === 'review' ? 'progress' : name;
+  $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === navName));
   const view = $('#view');
   const same = currentHash === location.hash;
   if (!same && cleanup) { try { await cleanup(); } catch (e) { console.error(e); } cleanup = null; }

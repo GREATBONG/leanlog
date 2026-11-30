@@ -1,15 +1,16 @@
 // Progress: weight trend, calories, true maintenance, body fat and measurements, strength, weekly summary.
 import * as db from '../db.js';
-import { $, esc, fmt, signed, fmtDate, today as todayStr, addDays, icon } from '../util.js';
-import { weightTrend, trendAt, weeklyRate, adaptiveTdee, e1rm, weekKey, estimateTdee } from '../calc.js';
+import { $, esc, fmt, signed, fmtDate, today as todayStr, addDays, icon, sheet, toast, daysBetween } from '../util.js';
+import { weightTrend, trendAt, weeklyRate, adaptiveTdee, e1rm, weekKey, estimateTdee, targetForRate } from '../calc.js';
+import { lastReviewWeek } from './review.js';
 import { chart } from '../charts.js';
 import { MEASURES, measureSheet, weightSheet } from './shared.js';
 
 let range = 90;
 
 export default async function progressView(el) {
-  const [profile, weights, foods, meas, workouts] = await Promise.all([
-    db.getProfile(), db.list('weight'), db.list('food'), db.list('meas'), db.list('workout'),
+  const [profile, weights, foods, meas, workouts, photos] = await Promise.all([
+    db.getProfile(), db.list('weight'), db.list('food'), db.list('meas'), db.list('workout'), db.list('photo'),
   ]);
   const rerender = () => progressView(el);
   const to = todayStr();
@@ -25,6 +26,8 @@ export default async function progressView(el) {
   const tdee = adaptiveTdee(trend, kcalBy, to);
   const guess = estimateTdee(profile, tNow);
   const kcalT = profile.kcalTarget || 2000;
+  const goalRate = profile.goalRate || 0.5;
+  const suggested = tdee.value ? targetForRate(tdee.value, goalRate) : null;
 
   const loggedInRange = Object.entries(kcalBy).filter(([d, k]) => d >= from && d <= to && k > 0);
   const avgKcal = loggedInRange.length ? loggedInRange.reduce((a, [, k]) => a + k, 0) / loggedInRange.length : null;
@@ -42,7 +45,7 @@ export default async function progressView(el) {
     if (!best) continue;
     const k = e.name.toLowerCase();
     const cur = exMap.get(k) || { name: e.name, sessions: [] };
-    cur.sessions.push({ date: w.date, best });
+    cur.sessions.push({ date: w.date, best, sets: (e.sets || []).filter(s => s.kg || s.reps) });
     exMap.set(k, cur);
   }
   const lifts = [...exMap.values()].filter(x => x.sessions.length >= 1).sort((a, b) => b.sessions.length - a.sessions.length).slice(0, 6);
@@ -60,7 +63,8 @@ export default async function progressView(el) {
 
   el.innerHTML = `
     <div class="page-head"><div><h1>Progress</h1><div class="sub">${weights.length ? `Since ${esc(fmtDate(weights[0].date, { day: 'numeric', month: 'short', year: 'numeric' }))}` : 'Log a few days to see trends'}</div></div>
-      <div class="seg" id="rng">${[[30, '30d'], [90, '90d'], [365, '1y'], [0, 'All']].map(([v, l]) => `<button data-r="${v}" class="${v === range ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="row wrap" style="justify-content:flex-end"><a class="btn sm" href="#/review/${lastReviewWeek()}">Weekly check-in</a>
+      <div class="seg" id="rng">${[[30, '30d'], [90, '90d'], [365, '1y'], [0, 'All']].map(([v, l]) => `<button data-r="${v}" class="${v === range ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
 
     <div class="desk-grid">
       <div class="col">
@@ -88,13 +92,21 @@ export default async function progressView(el) {
               <div class="stat"><div class="label">You burn about</div><div class="v">${fmt(Math.round(tdee.value / 10) * 10)} <span class="small muted">kcal/day</span></div></div>
               <div class="stat"><div class="label">Avg deficit</div><div class="v ${tdee.value - tdee.avgIntake > 0 ? 'good' : 'bad'}">${signed(-(tdee.value - tdee.avgIntake), 0)}</div></div>
             </div>
-            <p class="small muted" style="margin-top:8px">Worked out from your last 21 days of food logs and weight trend. A ${fmt(500)} kcal/day deficit ≈ 0.45 kg/week loss.</p>`
+            <p class="small muted" style="margin-top:8px">Worked out from your last 21 days of food logs and weight trend.</p>
+            ${suggested ? `<div class="divider"></div><div class="row between"><div class="small">For <b>${goalRate} kg/week</b>, eat about <b>${fmt(suggested)} kcal</b>${Math.abs(suggested - kcalT) < 50 ? ': your target already matches.' : ` (target now ${fmt(kcalT)}).`}</div>
+              ${Math.abs(suggested - kcalT) >= 50 ? `<button class="btn sm primary" id="p-apply" style="flex:none">Use ${fmt(suggested)}</button>` : ''}</div>` : ''}`
           : `<p class="small muted">Needs ${tdee.needed} days of food logs in the last 3 weeks plus regular weigh-ins (you have ${tdee.loggedDays}). Then this shows what you really burn, which is more accurate than any online calculator.</p>
             ${guess ? `<p class="small" style="margin-top:6px">Starting estimate from height, age and weight: <b>${fmt(Math.round(guess / 10) * 10)} kcal/day</b>.</p>` : ''}`}
         </section>
       </div>
 
       <div class="col">
+        <section class="card">
+          <div class="card-head"><h2>Consistency</h2><span class="tiny faint">last 12 weeks</span></div>
+          <div id="cal"></div>
+          <div class="row wrap tiny faint" style="gap:10px;margin-top:8px">Things logged per day (weigh-in, food, photo, workout):
+            ${[0, 1, 2, 3, 4].map(n => `<span class="row" style="gap:4px"><i style="width:10px;height:10px;border-radius:2px;display:inline-block;background:${calColor(n)}"></i>${n}</span>`).join('')}</div>
+        </section>
         <section class="card">
           <div class="card-head"><h2>Body fat and measurements</h2><button class="btn sm" id="p-meas">${icon('tape', 'ic-sm')} Measure</button></div>
           ${meas.length ? `
@@ -122,11 +134,11 @@ export default async function progressView(el) {
           <div class="card-head"><h2>Strength</h2><span class="tiny faint">Estimated 1-rep max</span></div>
           ${lifts.length ? `<div class="list">${lifts.map(l => {
             const first = l.sessions[0].best, last = l.sessions[l.sessions.length - 1].best, best = Math.max(...l.sessions.map(s => s.best));
-            return `<div class="list-item"><div class="grow"><div class="t">${esc(l.name)}</div><div class="s">${l.sessions.length} session${l.sessions.length > 1 ? 's' : ''} · best ${fmt(best, 1)} kg</div></div>
+            return `<div class="list-item tap" data-lift="${esc(l.name.toLowerCase())}"><div class="grow"><div class="t">${esc(l.name)}</div><div class="s">${l.sessions.length} session${l.sessions.length > 1 ? 's' : ''} · best ${fmt(best, 1)} kg</div></div>
               <div style="text-align:right"><div class="num" style="font-weight:600">${fmt(last, 1)} kg</div>
               <div class="tiny ${last - first >= 0 ? 'good' : 'bad'}">${l.sessions.length > 1 ? signed(last - first, 1) : ''}</div></div></div>`;
           }).join('')}</div>
-          <p class="tiny faint" style="margin-top:6px">Holding or gaining strength while cutting means you're keeping muscle.</p>`
+          <p class="tiny faint" style="margin-top:6px">Tap an exercise for its chart. Holding or gaining strength while cutting means you're keeping muscle.</p>`
           : `<p class="small muted">Log weights and reps in Train to see this.</p>`}
         </section>
 
@@ -134,7 +146,7 @@ export default async function progressView(el) {
           <div class="card-head"><h2>Weekly summary</h2></div>
           ${weeks.length ? `<table style="width:100%;font-size:13px;border-collapse:collapse">
             <tr class="muted"><td>Week of</td><td style="text-align:right">Trend</td><td style="text-align:right">Change</td><td style="text-align:right">Avg kcal</td><td style="text-align:right">Workouts</td></tr>
-            ${weeks.map(w => `<tr style="border-top:1px solid var(--border)"><td style="padding:6px 0">${esc(fmtDate(w.start))}</td>
+            ${weeks.map(w => `<tr style="border-top:1px solid var(--border)"><td style="padding:6px 0"><a href="#/review/${w.start}">${esc(fmtDate(w.start))}</a></td>
               <td class="num" style="text-align:right">${fmt(w.trend, 1)}</td>
               <td class="num ${w.change < 0 ? 'good' : w.change > 0 ? 'bad' : ''}" style="text-align:right">${w.change != null ? signed(w.change, 2) : '–'}</td>
               <td class="num" style="text-align:right">${w.kcal ? fmt(w.kcal) : '–'}${w.days && w.days < 5 ? `<span class="faint">*</span>` : ''}</td>
@@ -166,7 +178,57 @@ export default async function progressView(el) {
     else if (waistPts.length >= 2) chart(bfEl, { from: range === 0 ? waistPts[0].date : from, to, height: 140, label: 'Waist', series: [{ kind: 'line', cls: 'trend', pts: waistPts }, { kind: 'dots', pts: waistPts }], tip: d => { const m = meas.find(x => x.date === d); return m?.waist ? `${fmtDate(d)} · waist ${fmt(m.waist, 1)} cm` : fmtDate(d); } });
   }
 
+  // Consistency calendar: 12 weeks x 7 days, Monday first.
+  const score = {};
+  const bump = d => { score[d] = (score[d] || 0) + 1; };
+  new Set(weights.map(w => w.date)).forEach(bump);
+  Object.keys(kcalBy).filter(d => kcalBy[d] > 300).forEach(bump);
+  new Set(photos.map(p => p.date)).forEach(bump);
+  new Set(workouts.map(w => w.date)).forEach(bump);
+  const calStart = addDays(weekKey(to), -77);
+  const cells = [...Array(84)].map((_, i) => addDays(calStart, i));
+  const active = cells.filter(d => d <= to && score[d]).length, elapsed = cells.filter(d => d <= to).length;
+  $('#cal', el).innerHTML = `<div style="display:grid;grid-template-columns:20px repeat(12,1fr);gap:3px;align-items:center;max-width:420px">
+    ${['M', '', 'W', '', 'F', '', 'S'].map((lb, r) => `<span class="tiny faint">${lb}</span>${[...Array(12)].map((_, c) => {
+      const d = cells[c * 7 + r];
+      return d > to ? '<span></span>' : `<a href="#/today/${d}" title="${esc(fmtDate(d))}: ${score[d] || 0} of 4 logged" style="aspect-ratio:1;border-radius:3px;background:${calColor(score[d] || 0)};display:block;${d === to ? 'outline:2px solid var(--accent);outline-offset:-1px' : ''}"></a>`;
+    }).join('')}`).join('')}</div>
+    <p class="small muted" style="margin-top:8px">Logged something on ${active} of ${elapsed} days${elapsed ? ` (${Math.round(active / elapsed * 100)}%)` : ''}.</p>`;
+
+  el.onclick = e => {
+    const row = e.target.closest('[data-lift]');
+    if (row) { const l = lifts.find(x => x.name.toLowerCase() === row.dataset.lift); if (l) liftSheet(l); }
+  };
+  const ap = $('#p-apply', el);
+  if (ap) ap.onclick = async () => { await db.saveProfile({ ...profile, kcalTarget: suggested }); toast(`Calorie target set to ${fmt(suggested)} kcal`); rerender(); };
   $('#rng', el).onclick = e => { const b = e.target.closest('[data-r]'); if (b) { range = +b.dataset.r; rerender(); } };
   $('#p-weigh', el).onclick = () => weightSheet(to, rerender);
   $('#p-meas', el).onclick = () => measureSheet(to, rerender);
+}
+
+function calColor(n) {
+  return n === 0 ? 'var(--surface-2)' : `color-mix(in srgb, var(--accent) ${[0, 30, 55, 78, 100][Math.min(4, n)]}%, var(--surface-2))`;
+}
+
+function liftSheet(l) {
+  return sheet({
+    title: l.name,
+    render(body) {
+      const best = Math.max(...l.sessions.map(s => s.best));
+      body.innerHTML = `<div class="grid2"><div class="stat"><div class="label">Best est. 1-rep max</div><div class="v">${fmt(best, 1)} kg</div></div>
+        <div class="stat"><div class="label">Sessions</div><div class="v">${l.sessions.length}</div></div></div>
+        <div id="lift-ch" style="margin-top:12px"></div>
+        <div class="list" style="margin-top:8px">${[...l.sessions].reverse().slice(0, 30).map(s => `<div class="list-item"><div style="width:64px" class="small">${esc(fmtDate(s.date))}</div>
+          <div class="grow small muted">${s.sets.map(x => `${x.kg ? fmt(x.kg, x.kg % 1 ? 1 : 0) + '×' : ''}${x.reps || '?'}`).join(', ')}</div>
+          <div class="num small" style="font-weight:600">${fmt(s.best, 1)}</div></div>`).join('')}</div>`;
+      const pts = l.sessions.map(s => ({ date: s.date, v: s.best }));
+      const from = pts[0].date, to = pts[pts.length - 1].date;
+      const start = daysBetween(from, to) < 7 ? addDays(to, -7) : from;
+      requestAnimationFrame(() => chart(body.querySelector('#lift-ch'), {
+        from: start, to, height: 160, label: 'Estimated 1-rep max', yMinSpan: 5,
+        series: [{ kind: 'line', cls: 'trend', pts }, { kind: 'dots', pts }],
+        tip: d => { const s = l.sessions.filter(x => x.date === d).pop(); return s ? `${fmtDate(d)} · ${fmt(s.best, 1)} kg` : fmtDate(d); },
+      }));
+    },
+  });
 }

@@ -3,7 +3,7 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { CONFIG } from '../config.js';
 import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr } from '../util.js';
-import { estimateTdee, weightTrend, trendAt } from '../calc.js';
+import { estimateTdee, weightTrend, trendAt, targetForRate } from '../calc.js';
 
 export default async function settingsView(el) {
   const p = await db.getProfile();
@@ -30,7 +30,8 @@ export default async function settingsView(el) {
         <section class="card">
           <div class="card-head"><h2>Daily targets</h2><button class="btn sm" id="s-suggest">Suggest</button></div>
           <div class="form-grid">
-            <label class="field full"><span>Calories</span><div class="input-suffix"><input id="s-kcal" type="number" inputmode="numeric" value="${p.kcalTarget ?? ''}"><em>kcal</em></div></label>
+            <label class="field"><span>Goal pace</span><select id="s-rate">${[[0.25, 'Gentle · 0.25 kg/wk'], [0.5, 'Steady · 0.5 kg/wk'], [0.75, 'Fast · 0.75 kg/wk'], [1, 'Aggressive · 1 kg/wk']].map(([v, l]) => `<option value="${v}" ${+p.goalRate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label class="field"><span>Calories</span><div class="input-suffix"><input id="s-kcal" type="number" inputmode="numeric" value="${p.kcalTarget ?? ''}"><em>kcal</em></div></label>
             <label class="field"><span>Protein</span><div class="input-suffix"><input id="s-pro" type="number" inputmode="numeric" value="${p.proteinTarget ?? ''}"><em>g</em></div></label>
             <label class="field"><span>Carbs (optional)</span><div class="input-suffix"><input id="s-carb" type="number" inputmode="numeric" value="${p.carbsTarget ?? ''}"><em>g</em></div></label>
             <label class="field"><span>Fat (optional)</span><div class="input-suffix"><input id="s-fat" type="number" inputmode="numeric" value="${p.fatTarget ?? ''}"><em>g</em></div></label>
@@ -70,6 +71,7 @@ export default async function settingsView(el) {
           <button class="btn danger" id="dz-wipe" style="margin-top:10px">${icon('trash', 'ic-sm')} Delete data on this device</button>
         </section>
         <p class="tiny faint" style="text-align:center">LeanLog ${esc(CONFIG.version)} · your data stays on your devices and your Google Drive</p>
+        <p class="tiny faint" style="text-align:center">Food data: Indian Nutrient Databank (Vijayakumar, Dubasi, Awasthi and Jaacks, 2024) and Open Food Facts (ODbL).</p>
       </div>
     </div>`;
 
@@ -79,16 +81,16 @@ export default async function settingsView(el) {
     const kg = tNow || weights[weights.length - 1]?.kg;
     const tdee = estimateTdee(prof, kg);
     if (!tdee) { $('#s-sugg-msg', el).textContent = 'Fill in sex, birth year, height and log a weight first.'; return; }
-    const kcal = Math.round((tdee - 500) / 50) * 50;
+    const kcal = targetForRate(tdee, prof.goalRate);
     const pro = Math.round(((prof.goalWeight || kg) * 2) / 5) * 5;
     const fat = Math.round((kcal * 0.25) / 9 / 5) * 5;
     const carbs = Math.max(0, Math.round((kcal - pro * 4 - fat * 9) / 4 / 5) * 5);
     $('#s-kcal', el).value = kcal; $('#s-pro', el).value = pro; $('#s-fat', el).value = fat; $('#s-carb', el).value = carbs;
-    $('#s-sugg-msg', el).innerHTML = `Estimated maintenance is about <b>${fmt(Math.round(tdee / 50) * 50)} kcal</b>. Suggested target is 500 below that (about 0.45 kg a week), with 2 g protein per kg of goal weight. Once you've logged 2–3 weeks, Progress shows your real maintenance and you can adjust.`;
+    $('#s-sugg-msg', el).innerHTML = `Estimated maintenance is about <b>${fmt(Math.round(tdee / 50) * 50)} kcal</b>. Suggested target is ${fmt(tdee - kcal)} below that, for ${prof.goalRate} kg a week, with 2 g protein per kg of goal weight. Once you've logged 2–3 weeks, Progress shows your real maintenance and you can adjust.`;
   };
   const readProfile = () => ({
     ...p, sex: $('#s-sex', el).value, birthYear: num($('#s-by', el).value), heightCm: num($('#s-h', el).value),
-    goalWeight: num($('#s-goal', el).value), startDate: $('#s-start', el).value || null,
+    goalWeight: num($('#s-goal', el).value), startDate: $('#s-start', el).value || null, goalRate: +$('#s-rate', el).value,
     kcalTarget: num($('#s-kcal', el).value), proteinTarget: num($('#s-pro', el).value),
     carbsTarget: num($('#s-carb', el).value), fatTarget: num($('#s-fat', el).value),
   });
