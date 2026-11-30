@@ -30,9 +30,20 @@ Then open http://localhost:8770.
 - **Photos**: side-by-side mode and a timelapse video you can save
 - **About 880 more Indian recipes** from the Indian Nutrient Databank (INDB, 2024)
 
+## Phase 3: AI
+- **Meal scanner**: Food → Scan meal. Take a photo and/or describe the meal and get an editable list of foods
+  with calories and macros.
+- **AI coach**: in each weekly check-in, a personal review based on your week's numbers and your note.
+- **Providers** (Settings → AI assistant):
+  - *Copy and paste* (free, default): LeanLog copies a prompt; paste it and the photo into any AI chat app, then paste the reply back.
+  - *Google Gemini*: your own key from Google AI Studio; has a free tier (Google may use free-tier requests to improve its products).
+  - *Anthropic Claude*: your own key, pay as you go. Opus 5.5, Sonnet 5.5 or Haiku 5.5.
+- Keys stay on the device (never synced or backed up) and requests go straight from the browser to the provider.
+
 ## Files
 - `js/foods-data.js`: the hand-written food library (easy to add to)
 - `js/foods-indb.js`: recipes from the Indian Nutrient Databank, converted per serving (source and notes at the top)
+- `js/ai.js`: AI providers, prompts and reply parsing
 - `js/sync.js`: Google Drive sync (see SETUP-GOOGLE-DRIVE.md)
 - `js/calc.js`: trend, body fat, maintenance maths
 - `sw.js`: offline cache. Bump `VERSION` when you change files.

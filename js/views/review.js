@@ -4,6 +4,7 @@ import * as db from '../db.js';
 import { $, esc, fmt, signed, fmtDate, today as todayStr, addDays, icon, toast, debounce } from '../util.js';
 import { weightTrend, trendAt, adaptiveTdee, e1rm, weekKey, targetForRate, bestLiftsBefore } from '../calc.js';
 import { photoUrl } from './photos.js';
+import * as AI from '../ai.js';
 
 /** Monday of the most recent fully finished week (or the current week from Sunday on). */
 export function lastReviewWeek() {
@@ -121,6 +122,7 @@ export default async function reviewView(el, { arg }) {
         </section>
       </div>
       <div class="col">
+        <section class="card" id="rv-ai"></section>
         <section class="card">
           <div class="card-head"><h2>${icon('dumbbell')} Training</h2></div>
           <div class="grid2">${stat('Workouts', wk.length)}${stat('Sets logged', sets)}</div>
@@ -151,6 +153,91 @@ export default async function reviewView(el, { arg }) {
     toast(`Calorie target set to ${fmt(suggested)} kcal`);
     reviewView(el, { arg: start });
   };
-  const saveNote = debounce(v => db.put({ id: 'wn-' + start, type: 'wnote', date: start, text: v }), 500);
-  $('#rv-note', el).oninput = e => saveNote(e.target.value);
+  // One record per week holds both your note and the AI coach's reply.
+  const noteRec = { id: 'wn-' + start, type: 'wnote', date: start, text: note?.text || '', ai: note?.ai || '', aiAt: note?.aiAt || null };
+  const saveNote = debounce(() => db.put(noteRec), 500);
+  $('#rv-note', el).oninput = e => { noteRec.text = e.target.value; saveNote(); };
+
+  // ---- AI coach ----
+  const aiSet = await AI.getAiSettings();
+  const copyMode = aiSet.provider === 'copy';
+  const summary = () => weekSummary({ profile, start, end, days, kcalBy, proBy, kcalT, proT, tEnd, tStart, change, weighIns, trend, wk, prs, mThis, mPrev, bf, tdee, suggested, goalRate, foods, workouts, noteText: noteRec.text });
+  const box = $('#rv-ai', el);
+  const drawAi = (msg = '', cls = 'muted') => {
+    box.innerHTML = `<div class="card-head"><h2>${icon('star')} AI coach</h2>${noteRec.ai ? `<span class="tiny faint">${noteRec.aiAt ? esc(fmtDate(new Date(noteRec.aiAt).toISOString().slice(0, 10))) : ''}</span>` : ''}</div>
+      ${noteRec.ai ? `<div class="small">${AI.renderAiText(noteRec.ai, esc)}</div><div class="divider"></div>` : `<p class="small muted" style="margin-bottom:10px">A personal review of this week from an AI coach, based on your numbers and your note.</p>`}
+      ${copyMode ? `
+        <ol class="small" style="padding-left:18px;margin:0;line-height:1.7">
+          <li><button class="btn sm" id="ai-copy">${icon('copy', 'ic-sm')} Copy coach prompt</button> <span class="tiny faint">(add your note first)</span></li>
+          <li>Paste it into Claude, ChatGPT or Gemini</li>
+          <li>Paste the reply here to keep it with this week:</li>
+        </ol>
+        <textarea id="ai-reply" rows="4" style="margin-top:6px" placeholder="Paste the coach's reply"></textarea>
+        <button class="btn block" id="ai-keep" style="margin-top:8px">Save reply</button>
+        <p class="tiny faint" style="margin-top:6px">Copy-and-paste mode. Set up one-tap coaching in Settings → AI assistant.</p>`
+      : `<button class="btn ${noteRec.ai ? '' : 'primary'} block" id="ai-go">${noteRec.ai ? 'Ask again' : 'Get AI coaching'}</button>`}
+      <p class="small ${cls}" id="ai-msg" style="margin-top:6px">${esc(msg)}</p>`;
+    const go = $('#ai-go', box);
+    if (go) go.onclick = async () => {
+      go.disabled = true; go.textContent = 'Thinking… (10–40 s)';
+      try {
+        noteRec.ai = await AI.coachWeek(summary()); noteRec.aiAt = Date.now();
+        await db.put(noteRec); drawAi();
+      } catch (e) { drawAi(e.message, 'err'); }
+    };
+    const cp = $('#ai-copy', box);
+    if (cp) cp.onclick = async () => {
+      const text = AI.coachCopyPrompt(summary());
+      try { await navigator.clipboard.writeText(text); toast('Coach prompt copied. Paste it into your AI app.'); }
+      catch { $('#ai-reply', box).value = text; toast("Couldn't copy automatically. The prompt is in the box: copy it from there, then replace it with the reply."); }
+    };
+    const keep = $('#ai-keep', box);
+    if (keep) keep.onclick = async () => {
+      const v = $('#ai-reply', box).value.trim();
+      if (!v) { drawAi('Paste the reply first.', 'err'); return; }
+      if (v.startsWith('You are a supportive')) { drawAi("That's the prompt, not the reply. Paste the AI's answer instead.", 'err'); return; }
+      noteRec.ai = v.slice(0, 6000); noteRec.aiAt = Date.now(); await db.put(noteRec); drawAi('Saved.', 'good');
+    };
+  };
+  drawAi();
+}
+
+/** Plain-text summary of the week for the AI coach. No names, photos or anything identifying. */
+function weekSummary(d) {
+  const p = d.profile;
+  const age = p.birthYear ? new Date().getFullYear() - p.birthYear : null;
+  const lines = [];
+  lines.push(`WEEK: ${d.start} to ${d.end}`);
+  lines.push(`PROFILE: ${p.sex || 'unknown sex'}${age ? `, age ${age}` : ''}${p.heightCm ? `, height ${p.heightCm} cm` : ''}${p.goalWeight ? `, goal weight ${p.goalWeight} kg` : ''}, goal pace ${d.goalRate} kg/week.`);
+  lines.push(`TARGETS: ${d.kcalT} kcal/day${d.proT ? `, protein ${d.proT} g/day` : ''}.`);
+  lines.push(`WEIGHT: trend ${d.tStart ? d.tStart.toFixed(1) : '?'} → ${d.tEnd ? d.tEnd.toFixed(1) : '?'} kg (${d.change != null ? (d.change > 0 ? '+' : '') + d.change.toFixed(2) + ' kg' : 'not enough data'}), ${d.weighIns}/7 weigh-ins. (Trend = smoothed average of daily scale weight.)`);
+  const prevWeeks = [1, 2, 3, 4].map(i => {
+    const s = addDays(d.start, -7 * i), e = addDays(s, 6);
+    const a = trendAt(d.trend, addDays(s, -1)), b = trendAt(d.trend, e);
+    return a != null && b != null ? `${s}: ${(b - a > 0 ? '+' : '') + (b - a).toFixed(2)} kg` : null;
+  }).filter(Boolean);
+  if (prevWeeks.length) lines.push(`PREVIOUS WEEKS (trend change): ${prevWeeks.join('; ')}.`);
+  lines.push('FOOD BY DAY:');
+  for (const day of d.days) {
+    const k = d.kcalBy[day];
+    lines.push(`- ${day}: ${k > 300 ? `${Math.round(k)} kcal, ${Math.round(d.proBy[day] || 0)} g protein` : 'not logged'}`);
+  }
+  const weekFoods = d.foods.filter(f => f.date >= d.start && f.date <= d.end);
+  const freq = {};
+  for (const f of weekFoods) freq[f.name] = (freq[f.name] || 0) + 1;
+  const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n}${c > 1 ? ` ×${c}` : ''}`);
+  if (top.length) lines.push(`COMMON FOODS: ${top.join(', ')}.`);
+  if (d.tdee.value) lines.push(`ESTIMATED MAINTENANCE (from 3 weeks of logs and weight trend): ${Math.round(d.tdee.value)} kcal/day.${d.suggested ? ` Target for goal pace would be ${d.suggested} kcal.` : ''}`);
+  lines.push(`TRAINING: ${d.wk.length} workout${d.wk.length === 1 ? '' : 's'}.`);
+  for (const w of d.wk) {
+    const ex = (w.exercises || []).filter(e => e.name).map(e => {
+      const sets = (e.sets || []).filter(s => s.reps || s.kg || s.min);
+      return `${e.name} ${sets.map(s => s.min ? `${s.min} min${s.km ? ` ${s.km} km` : ''}` : `${s.kg ? s.kg + 'kg×' : ''}${s.reps || '?'}`).join(', ')}`;
+    });
+    lines.push(`- ${w.date} ${w.title || 'Workout'}${w.durationMin ? ` (${w.durationMin} min)` : ''}: ${ex.join('; ') || 'no exercises logged'}${w.notes ? `. Notes: ${w.notes.slice(0, 200)}` : ''}`);
+  }
+  if (d.prs.length) lines.push(`NEW BESTS (estimated 1-rep max): ${d.prs.map(x => `${x.name} ${x.best.toFixed(1)} kg`).join(', ')}.`);
+  if (d.mThis) lines.push(`MEASUREMENTS ${d.mThis.date}: ${['waist', 'neck', 'hips', 'chest', 'arm', 'thigh'].filter(k => d.mThis[k]).map(k => `${k} ${d.mThis[k]} cm${d.mPrev?.[k] ? ` (was ${d.mPrev[k]})` : ''}`).join(', ')}${d.bf(d.mThis) != null ? `, body fat ${d.bf(d.mThis)}%` : ''}.`);
+  lines.push(`CLIENT'S NOTE: ${d.noteText?.trim() ? d.noteText.trim().slice(0, 800) : '(none)'}`);
+  return lines.join('\n');
 }

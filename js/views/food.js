@@ -5,6 +5,7 @@ import { $, $$, esc, fmt, fmtDay, today as todayStr, addDays, icon, sheet, toast
 import { sumNutrients } from '../calc.js';
 import { FOODS } from '../foods-data.js';
 import { dateNav } from './shared.js';
+import { aiMealSheet } from './aimeal.js';
 
 export const MEALS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['snacks', 'Snacks'], ['dinner', 'Dinner']];
 const mealLabel = k => (MEALS.find(m => m[0] === k) || [, 'Other'])[1];
@@ -43,7 +44,8 @@ export default async function foodView(el, { arg }) {
   };
 
   el.innerHTML = `
-    <div class="page-head"><div><h1>Food</h1><div class="sub">${esc(fmtDay(date))}</div></div>${dateNav(date, 'food')}</div>
+    <div class="page-head"><div><h1>Food</h1><div class="sub">${esc(fmtDay(date))}</div></div>
+      <div class="row"><button class="btn sm" id="fd-ai">${icon('camera', 'ic-sm')} Scan meal</button>${dateNav(date, 'food')}</div></div>
     <div class="desk-grid">
       <div class="col">
         <section class="card">
@@ -67,6 +69,7 @@ export default async function foodView(el, { arg }) {
     </div>`;
 
   el.onclick = async e => {
+    if (e.target.closest('#fd-ai')) return aiMealSheet(date, defaultMeal(), rerender);
     const t = e.target.closest('[data-add],[data-entry],[data-copy],[data-save-meal],[data-usual]');
     if (!t) return;
     if (t.dataset.add) return addFoodSheet(date, t.dataset.add, rerender);
@@ -132,6 +135,7 @@ async function addFoodSheet(date, meal, onDone) {
           <button class="btn icon" id="fs-scan" aria-label="Scan barcode" title="Scan barcode">${icon('barcode')}</button>
         </div>
         <div class="row wrap" style="gap:6px;margin:10px 0 4px">
+          <button class="pill accent" id="fs-ai">${icon('camera', 'ic-sm')} Scan meal with AI</button>
           <button class="pill" id="fs-quick">${icon('plus', 'ic-sm')} Quick add calories</button>
           <button class="pill" id="fs-new">${icon('edit', 'ic-sm')} Create food</button>
         </div>
@@ -169,6 +173,7 @@ async function addFoodSheet(date, meal, onDone) {
       q.addEventListener('input', debounce(draw, 120));
       draw();
       $('#fs-quick', body).onclick = async () => { if (await quickAddSheet(date, meal)) { changed = true; close(); } };
+      $('#fs-ai', body).onclick = async () => { if (await aiMealSheet(date, meal)) { changed = true; close(); } };
       $('#fs-new', body).onclick = async () => {
         const f = await customFoodSheet(q.value.trim());
         if (f) { custom.push(f); pick(f); }
@@ -182,7 +187,7 @@ async function addFoodSheet(date, meal, onDone) {
   if (changed) onDone();
 }
 
-function srcLabel(s) { return { lib: 'Library', indb: 'INDB', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
+function srcLabel(s) { return { lib: 'Library', indb: 'INDB', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
 
 function buildRecents(rows) {
   const map = new Map();

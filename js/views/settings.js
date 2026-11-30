@@ -4,6 +4,13 @@ import * as sync from '../sync.js';
 import { CONFIG } from '../config.js';
 import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr } from '../util.js';
 import { estimateTdee, weightTrend, trendAt, targetForRate } from '../calc.js';
+import * as AI from '../ai.js';
+
+const AI_HELP = {
+  copy: 'No key. LeanLog copies a prompt; you paste it and the photo into any AI chat app (Claude, ChatGPT, Gemini), then paste the reply back.',
+  gemini: 'One tap, inside the app. Free key from Google AI Studio with daily limits. On the free tier Google may use your requests to improve its products.',
+  anthropic: 'One tap, inside the app. Pay-as-you-go: roughly ₹120–250 a month for 3 photos a day. Set a spend limit in the Anthropic console.',
+};
 
 export default async function settingsView(el) {
   const p = await db.getProfile();
@@ -11,6 +18,7 @@ export default async function settingsView(el) {
   const tNow = trendAt(weightTrend(weights), todayStr());
   const cid = await sync.clientId();
   const connected = await sync.isConnected();
+  const ai = await AI.getAiSettings();
 
   el.innerHTML = `
     <div class="page-head"><h1>Settings</h1></div>
@@ -38,6 +46,24 @@ export default async function settingsView(el) {
           </div>
           <p class="small muted" id="s-sugg-msg" style="margin-top:8px"></p>
           <button class="btn primary block" id="s-save" style="margin-top:10px">Save profile and targets</button>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>${icon('star')} AI assistant</h2></div>
+          <p class="small muted">Powers the meal scanner and the AI coach in your weekly check-in.</p>
+          <div class="list" style="margin-top:8px" id="ai-prov">
+            ${Object.entries(AI.PROVIDERS).map(([k, v]) => `<label class="list-item tap" style="gap:10px"><input type="radio" name="ai-p" value="${k}" ${ai.provider === k ? 'checked' : ''} style="width:auto;min-height:0">
+              <div class="grow"><div class="t">${esc(v.label)}</div><div class="s">${esc(AI_HELP[k])}</div></div></label>`).join('')}
+          </div>
+          <div id="ai-keybox" ${ai.provider === 'copy' ? 'hidden' : ''} style="margin-top:8px">
+            <label class="field"><span id="ai-key-label">API key</span>
+              <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" style="font-family:var(--mono);font-size:13px">
+              <span class="hint">Stored only on this device. Never synced, backed up or sent anywhere except the provider. <a id="ai-key-link" target="_blank" rel="noopener">Get a key</a></span></label>
+            <label class="field" id="ai-gm-box" style="margin-top:8px"><span>Gemini model</span><input id="ai-gm" value="${esc(ai.geminiModel)}" spellcheck="false"><span class="hint">Default ${esc(AI.PROVIDERS.gemini.defaultModel)} (free tier). Change it if Google renames models.</span></label>
+            <label class="field" id="ai-cm-box" style="margin-top:8px"><span>Claude model</span><select id="ai-cm">${AI.CLAUDE_MODELS.map(([v, l]) => `<option value="${v}" ${ai.claudeModel === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+            <div class="row" style="margin-top:10px"><button class="btn" id="ai-test">Test</button><button class="btn primary grow" id="ai-save">Save AI settings</button></div>
+            <p class="small" id="ai-msg" style="margin-top:8px"></p>
+          </div>
         </section>
       </div>
 
@@ -95,6 +121,39 @@ export default async function settingsView(el) {
     carbsTarget: num($('#s-carb', el).value), fatTarget: num($('#s-fat', el).value),
   });
   $('#s-save', el).onclick = async () => { await db.saveProfile(readProfile()); toast('Profile saved'); };
+
+  // ---- AI assistant ----
+  const aiMsg = (t, cls = 'muted') => { const m = $('#ai-msg', el); m.className = 'small ' + cls; m.textContent = t; };
+  const curProv = () => el.querySelector('input[name="ai-p"]:checked')?.value || 'copy';
+  const showProv = async () => {
+    const pv = curProv();
+    $('#ai-keybox', el).hidden = pv === 'copy';
+    if (pv === 'copy') return;
+    $('#ai-key-label', el).textContent = pv === 'gemini' ? 'Gemini API key' : 'Anthropic API key';
+    $('#ai-key-link', el).href = AI.PROVIDERS[pv].keyUrl;
+    $('#ai-gm-box', el).hidden = pv !== 'gemini';
+    $('#ai-cm-box', el).hidden = pv !== 'anthropic';
+    $('#ai-key', el).value = await AI.getKey(pv);
+    aiMsg('');
+  };
+  const saveAi = async () => {
+    const pv = curProv();
+    await AI.saveAiSettings({ ...ai, provider: pv, geminiModel: $('#ai-gm', el).value.trim() || AI.PROVIDERS.gemini.defaultModel, claudeModel: $('#ai-cm', el).value });
+    if (pv !== 'copy') await AI.setKey(pv, $('#ai-key', el).value);
+  };
+  $('#ai-prov', el).addEventListener('change', async () => {
+    await showProv();
+    if (curProv() === 'copy') { await saveAi(); toast('AI set to copy and paste'); }
+  });
+  await showProv();
+  $('#ai-save', el).onclick = async () => { await saveAi(); aiMsg('Saved.', 'good'); };
+  $('#ai-test', el).onclick = async () => {
+    await saveAi();
+    if (!$('#ai-key', el).value.trim()) { aiMsg('Paste your API key first.', 'err'); return; }
+    aiMsg('Testing…');
+    try { const r = await AI.testProvider(); aiMsg(`Working. The AI replied "${r}".`, 'good'); }
+    catch (e) { aiMsg(e.message, 'err'); }
+  };
 
   // ---- sync ----
   const msg = (t, cls = 'muted') => { const m = $('#sy-msg', el); if (m) { m.className = 'small ' + cls; m.textContent = t; } };
