@@ -1,6 +1,6 @@
 // Service worker: caches the app so it opens instantly and works offline.
 // Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'leanlog-v1.0.0';
+const VERSION = 'leanlog-v1.0.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/db.js', 'js/util.js', 'js/calc.js', 'js/charts.js', 'js/config.js', 'js/sync.js', 'js/foods-data.js',

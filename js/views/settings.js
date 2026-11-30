@@ -57,6 +57,7 @@ export default async function settingsView(el) {
         <section class="card">
           <div class="card-head"><h2>Backup</h2></div>
           <p class="small muted">Download everything (including photos) as one file, or restore from one. Restoring merges: it never deletes newer entries.</p>
+          <p class="small" id="st-persist" style="margin-top:8px"></p>
           <div class="row wrap" style="margin-top:10px">
             <button class="btn" id="bk-export">${icon('upload', 'ic-sm')} Download backup</button>
             <label class="btn">Restore backup<input type="file" id="bk-import" accept=".json,application/json" hidden></label>
@@ -120,6 +121,20 @@ export default async function settingsView(el) {
   if (btnOff) btnOff.onclick = async () => {
     if (await confirmSheet('Stop syncing this device? Your data stays here and on Google Drive.', { ok: 'Disconnect', danger: false })) { await sync.disconnect(); settingsView(el); }
   };
+
+  // ---- storage protection ----
+  (async () => {
+    const el2 = $('#st-persist', el);
+    if (!el2 || !navigator.storage?.persisted) return;
+    let persisted = await navigator.storage.persisted().catch(() => false);
+    if (!persisted && navigator.storage.persist) persisted = await navigator.storage.persist().catch(() => false);
+    const est = navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
+    const used = est?.usage ? ` · using ${fmt(est.usage / 1048576, 1)} MB` : '';
+    el2.className = 'small ' + (persisted ? 'good' : 'warn');
+    el2.textContent = persisted
+      ? `Storage protected: Chrome won't clear your data to free up space${used}.`
+      : `Storage not protected yet${used}. Install the app to your home screen, then reopen it, and Chrome usually turns this on.`;
+  })();
 
   // ---- backup ----
   $('#bk-export', el).onclick = async () => {

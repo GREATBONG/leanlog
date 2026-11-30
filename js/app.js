@@ -55,6 +55,11 @@ if (!location.hash) location.replace('#/today');
 render();
 sync.init();
 
+// Ask Chrome to keep our data even when the phone is low on space (no prompt on Android; granted for installed apps).
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+}
+
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW failed', e));
 }
