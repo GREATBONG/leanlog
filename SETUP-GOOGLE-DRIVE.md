@@ -28,7 +28,7 @@ The Client ID isn't a password. It only works from the web addresses you list in
 2. Application type: **Web application**. Name: `LeanLog web`.
 3. Under **Authorized JavaScript origins**, add each address you'll open LeanLog from:
    - `http://localhost:8770` (for testing on your laptop)
-   - your hosted address, for example `https://YOURNAME.github.io` (no trailing slash, no path)
+   - `https://greatbong.github.io` (your hosted LeanLog; no trailing slash, no path)
 4. Leave "Authorized redirect URIs" empty. Click **Create**.
 5. Copy the **Client ID**. It ends in `.apps.googleusercontent.com`.
 
