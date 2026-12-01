@@ -42,6 +42,7 @@ Then open http://localhost:8770.
 
 ## Files
 - `js/foods-data.js`: the hand-written food library (easy to add to)
+- `js/foods-usda.js`: ~7,200 generic foods and drinks from USDA FoodData Central (public domain), loaded on first search
 - `js/foods-indb.js`: recipes from the Indian Nutrient Databank, converted per serving (source and notes at the top)
 - `js/ai.js`: AI providers, prompts and reply parsing
 - `js/sync.js`: Google Drive sync (see SETUP-GOOGLE-DRIVE.md)

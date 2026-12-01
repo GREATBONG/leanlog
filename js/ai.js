@@ -60,7 +60,7 @@ const FOOD_SCHEMA = {
   additionalProperties: false,
 };
 
-const FOOD_FORMAT_HINT = `Reply with only this JSON and nothing else:
+const FOOD_FORMAT_HINT = `Reply with only this JSON inside a \`\`\`json code block, and nothing else:
 {"items":[{"name":"Dal makhani","portion":"1 katori","grams":150,"kcal":270,"protein":9,"carbs":22,"fat":16,"confidence":"medium"}],"notes":""}`;
 
 const COACH_SYSTEM = `You are a supportive, evidence-based fat-loss coach reviewing one week of a client's own tracking data.
@@ -87,17 +87,29 @@ export function coachCopyPrompt(summary) { return `${COACH_SYSTEM}\n\n${summary}
 // ---------- parsing ----------
 /** Pull the first JSON object out of an AI reply (handles ```json fences and chatty text). */
 export function parseFoodReply(text) {
-  if (!text) throw new Error('The reply is empty.');
-  const cleaned = text.replace(/```(?:json)?/gi, '');
+  if (!text || !text.trim()) throw new Error('The reply is empty.');
+  // Chat apps often mangle JSON when you copy it: markdown escapes (\[ \] \_ \*), curly quotes,
+  // non-breaking spaces and trailing commas. Undo those before parsing.
+  const cleaned = text
+    .replace(/```(?:json)?/gi, '')
+    .replace(/\\([[\]{}_*#()~`>!|+\-.])/g, '$1')
+    .replace(/[“”„″]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/[   ]/g, ' ')
+    .replace(/,\s*([}\]])/g, '$1');
+  const tryParse = s => { try { return JSON.parse(s); } catch { return null; } };
+  let obj = null;
   const start = cleaned.indexOf('{'), end = cleaned.lastIndexOf('}');
-  let obj;
-  if (start >= 0 && end > start) {
-    try { obj = JSON.parse(cleaned.slice(start, end + 1)); } catch { /* fall through */ }
-  }
+  if (start >= 0 && end > start) obj = tryParse(cleaned.slice(start, end + 1));
   if (!obj) {
     const a = cleaned.indexOf('['), b = cleaned.lastIndexOf(']');
-    if (a >= 0 && b > a) { try { obj = { items: JSON.parse(cleaned.slice(a, b + 1)) }; } catch { /* ignore */ } }
+    if (a >= 0 && b > a) { const arr = tryParse(cleaned.slice(a, b + 1)); if (Array.isArray(arr)) obj = { items: arr }; }
   }
+  if (!obj) {
+    // Last resort: pick out each {"name": ...} object one by one.
+    const items = (cleaned.match(/\{[^{}]*"name"[^{}]*\}/g) || []).map(tryParse).filter(Boolean);
+    if (items.length) obj = { items };
+  }
+  if (obj && !Array.isArray(obj.items) && obj.name) obj = { items: [obj] };
   if (!obj || !Array.isArray(obj.items)) throw new Error("Couldn't find the food list in that reply. Copy the whole reply, including the { } brackets.");
   const n = v => { const x = parseFloat(v); return isFinite(x) && x >= 0 ? x : 0; };
   const items = obj.items.filter(i => i && i.name).map(i => ({

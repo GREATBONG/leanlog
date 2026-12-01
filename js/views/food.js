@@ -3,7 +3,7 @@
 import * as db from '../db.js';
 import { $, $$, esc, fmt, fmtDay, today as todayStr, addDays, icon, sheet, toast, num, uid, confirmSheet, debounce } from '../util.js';
 import { sumNutrients } from '../calc.js';
-import { FOODS } from '../foods-data.js';
+import { FOODS, loadUSDA, usdaFoods } from '../foods-data.js';
 import { dateNav } from './shared.js';
 import { aiMealSheet } from './aimeal.js';
 
@@ -171,6 +171,7 @@ async function addFoodSheet(date, meal, onDone) {
         if (row && !row.closest('[data-online]')) pick(shown[+row.dataset.i]);
       });
       q.addEventListener('input', debounce(draw, 120));
+      loadUSDA().then(() => { if (q.value.trim() && document.body.contains(q)) draw(); });
       draw();
       $('#fs-quick', body).onclick = async () => { if (await quickAddSheet(date, meal)) { changed = true; close(); } };
       $('#fs-ai', body).onclick = async () => { if (await aiMealSheet(date, meal)) { changed = true; close(); } };
@@ -187,7 +188,7 @@ async function addFoodSheet(date, meal, onDone) {
   if (changed) onDone();
 }
 
-function srcLabel(s) { return { lib: 'Library', indb: 'INDB', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
+function srcLabel(s) { return { lib: 'Library', indb: 'INDB', usda: 'USDA', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
 
 function buildRecents(rows) {
   const map = new Map();
@@ -207,6 +208,7 @@ function search(query, custom, recents) {
     ...custom.map(f => ({ ...f, src: 'cfood', _s: (f.name + ' ' + (f.brand || '')).toLowerCase() })),
     ...recents.map(f => ({ ...f, _s: f.name.toLowerCase(), _recent: true })),
     ...FOODS,
+    ...usdaFoods(),
   ];
   const seen = new Set();
   const scored = [];
@@ -217,14 +219,18 @@ function search(query, custom, recents) {
     seen.add(key);
     const name = f.name.toLowerCase();
     let s = 0;
-    if (name.startsWith(query)) s += 5;
+    if (name === query) s += 10;
+    if (name.startsWith(query)) s += /[a-z]/.test(name[query.length] || '') ? 1 : 5; // "beer" ≠ "beerwurst"
     for (const t of toks) {
-      if (new RegExp('(^|[^a-z])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(name)) s += 2;
+      const et = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp('(^|[^a-z])' + et + 's?([^a-z]|$)').test(name)) s += 3; // whole word ("beer", "almonds")
+      else if (new RegExp('(^|[^a-z])' + et).test(name)) s += 2; // start of a word
       else if (name.includes(t)) s += 1;
     }
     if (f._recent) s += 3;
     if (f.src === 'cfood') s += 2;
     if (f.src === 'lib') s += 1; // hand-checked home portions win ties
+    if (f.src === 'usda') s -= 1.5; // generic US data: shown after Indian matches
     scored.push([s, f]);
   }
   return scored.sort((a, b) => b[0] - a[0] || a[1].name.length - b[1].name.length).slice(0, 40).map(x => x[1]);

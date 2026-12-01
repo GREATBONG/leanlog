@@ -252,6 +252,115 @@ const RAW = [
   ['Sweet potato (boiled)', '1 medium', 150, 130, 2.4, 30, 0.2, 'shakarkandi'],
   ['Sweet corn (boiled)', '1 cup', 150, 140, 5, 30, 2, 'bhutta makka'],
 
+  // ---- Coffee and tea ----
+  ['Black coffee (americano)', '1 cup (240 ml)', 240, 5, 0.3, 0, 0, 'kaapi'],
+  ['Espresso', '1 shot (30 ml)', 30, 3, 0.1, 0.5, 0.1, 'coffee'],
+  ['Black coffee with 1 tsp sugar', '1 cup', 240, 25, 0.3, 5, 0, ''],
+  ['South Indian filter coffee', '1 tumbler (150 ml)', 150, 110, 3.5, 14, 4, 'kaapi degree'],
+  ['Cappuccino (whole milk)', '1 regular (240 ml)', 240, 130, 7, 10, 7, 'coffee cafe'],
+  ['Cappuccino (skimmed milk)', '1 regular (240 ml)', 240, 80, 7.5, 11, 0.5, 'coffee cafe'],
+  ['Cafe latte (whole milk)', '1 regular (350 ml)', 350, 190, 10, 15, 10, 'coffee'],
+  ['Cafe latte (skimmed milk)', '1 regular (350 ml)', 350, 120, 11, 16, 0.5, 'coffee'],
+  ['Flat white', '1 cup (240 ml)', 240, 120, 7, 9, 6, 'coffee'],
+  ['Cafe mocha', '1 regular (350 ml)', 350, 290, 10, 38, 11, 'coffee chocolate'],
+  ['Cold coffee (cafe style, with sugar)', '1 glass (350 ml)', 350, 280, 9, 40, 9, 'iced frappe'],
+  ['Cold coffee with ice cream', '1 glass (350 ml)', 350, 380, 9, 52, 15, 'frappe'],
+  ['Iced americano', '1 glass (350 ml)', 350, 10, 0.5, 1, 0, 'cold brew'],
+  ['Cold brew (black)', '1 glass (350 ml)', 350, 5, 0.3, 0, 0, 'coffee'],
+  ['Frappuccino-style blended coffee', '1 tall (350 ml)', 350, 250, 4, 45, 6, 'frappe'],
+  ['Instant coffee with milk and sugar', '1 cup (150 ml)', 150, 100, 3.5, 14, 3.5, 'nescafe bru'],
+  ['Green tea', '1 cup', 240, 2, 0, 0, 0, 'chai'],
+  ['Black tea (no milk, no sugar)', '1 cup', 240, 2, 0, 0.5, 0, 'chai'],
+  ['Lemon tea with honey', '1 cup', 240, 30, 0, 8, 0, 'nimbu chai'],
+  ['Ginger tea (adrak chai, with sugar)', '1 cup', 150, 95, 2.5, 14, 3, 'chai'],
+  ['Kadak chai (cutting)', '1 cutting (75 ml)', 75, 55, 1.3, 8, 1.8, 'tea'],
+  ['Kashmiri kahwa', '1 cup', 200, 40, 0.5, 8, 0.5, 'tea'],
+  ['Iced tea (sweetened)', '1 glass (350 ml)', 350, 110, 0, 28, 0, 'ice tea'],
+  ['Hot chocolate', '1 cup (240 ml)', 240, 200, 8, 28, 7, 'cocoa'],
+  ['Bournvita / Horlicks with milk', '1 glass (200 ml)', 220, 190, 8, 28, 6, 'malt drink'],
+  ['Haldi doodh (turmeric milk)', '1 glass (200 ml)', 200, 140, 7, 12, 7, 'golden milk'],
+  ['Badam milk', '1 glass (200 ml)', 200, 210, 7, 26, 9, 'almond'],
+
+  // ---- Cold drinks, juices, shakes ----
+  ['Nimbu pani (with sugar)', '1 glass (250 ml)', 250, 80, 0, 20, 0, 'lemonade shikanji'],
+  ['Nimbu pani (no sugar)', '1 glass (250 ml)', 250, 8, 0, 2, 0, 'lemon water'],
+  ['Jaljeera', '1 glass (250 ml)', 250, 50, 0.5, 12, 0, ''],
+  ['Aam panna', '1 glass (250 ml)', 250, 110, 0.5, 27, 0, 'raw mango'],
+  ['Masala chaas', '1 glass (250 ml)', 250, 50, 2.5, 5, 2, 'buttermilk'],
+  ['Mango lassi', '1 glass (250 ml)', 250, 260, 7, 45, 6, ''],
+  ['Salted lassi', '1 glass (250 ml)', 250, 120, 7, 9, 6, 'namkeen'],
+  ['Banana milkshake', '1 glass (300 ml)', 300, 270, 9, 45, 6, 'shake'],
+  ['Mango milkshake', '1 glass (300 ml)', 300, 290, 8, 50, 7, 'shake'],
+  ['Chocolate milkshake', '1 glass (300 ml)', 300, 340, 9, 55, 9, 'shake'],
+  ['Cold coffee milkshake (thick)', '1 glass (350 ml)', 350, 420, 10, 60, 15, 'shake'],
+  ['Protein shake (whey + water)', '1 scoop shake', 330, 120, 24, 3, 1.5, 'whey'],
+  ['Protein shake (whey + milk)', '1 scoop + 250 ml toned milk', 280, 270, 32, 15, 9, 'whey'],
+  ['Fruit smoothie (no sugar)', '1 glass (300 ml)', 300, 180, 4, 38, 2, ''],
+  ['Apple juice (packaged)', '1 glass (250 ml)', 250, 115, 0.2, 28, 0.3, 'tetra pack'],
+  ['Mixed fruit juice (packaged)', '1 glass (250 ml)', 250, 130, 0.5, 32, 0, 'tetra pack'],
+  ['Mosambi juice (fresh)', '1 glass (250 ml)', 250, 110, 1.5, 25, 0.5, 'sweet lime'],
+  ['Watermelon juice (fresh)', '1 glass (250 ml)', 250, 75, 1.5, 18, 0.4, ''],
+  ['Pomegranate juice (fresh)', '1 glass (250 ml)', 250, 135, 0.4, 33, 0.7, 'anar'],
+  ['Carrot beetroot juice', '1 glass (250 ml)', 250, 95, 2, 21, 0.4, 'abc juice'],
+  ['Tender coconut malai', '100 g', 100, 100, 1.5, 6, 8, 'nariyal'],
+  ['Diet cola / zero sugar soft drink', '1 can (330 ml)', 330, 1, 0, 0, 0, 'coke zero diet pepsi'],
+  ['Lemon-lime soda (sweet)', '1 can (330 ml)', 330, 140, 0, 36, 0, 'sprite 7up'],
+  ['Orange soda', '1 can (330 ml)', 330, 155, 0, 40, 0, 'fanta mirinda'],
+  ['Mango drink (packaged)', '1 bottle (250 ml)', 250, 150, 0, 37, 0, 'maaza frooti slice'],
+  ['Energy drink', '1 can (250 ml)', 250, 115, 0, 28, 0, 'red bull'],
+  ['Sugar-free energy drink', '1 can (250 ml)', 250, 5, 0, 1, 0, 'red bull'],
+  ['Sports drink', '1 bottle (500 ml)', 500, 130, 0, 34, 0, 'gatorade electrolyte'],
+  ['Electrolyte drink (ORS)', '1 pack (200 ml)', 200, 45, 0, 11, 0, 'electral'],
+  ['Soda water', '1 glass', 250, 0, 0, 0, 0, 'club soda'],
+  ['Kombucha', '1 bottle (250 ml)', 250, 40, 0, 9, 0, ''],
+
+  // ---- Alcohol ----
+  ['Strong beer', '1 bottle (650 ml)', 650, 330, 3, 25, 0, 'alcohol'],
+  ['Strong beer', '1 can (500 ml)', 500, 255, 2.5, 19, 0, 'alcohol'],
+  ['Rum and cola', '1 drink (30 ml + 200 ml cola)', 230, 155, 0, 21, 0, 'cocktail'],
+  ['Whisky with soda', '1 peg (60 ml)', 60, 140, 0, 0, 0, 'large peg'],
+  ['Gin and tonic', '1 drink', 230, 150, 0, 18, 0, 'cocktail'],
+  ['Breezer / alcopop', '1 bottle (275 ml)', 275, 190, 0, 30, 0, 'cocktail'],
+
+  // ---- Protein foods and staples ----
+  ['Egg (whole, raw or boiled)', '1 large', 50, 72, 6.3, 0.4, 4.8, 'anda'],
+  ['Egg whites', '3 whites', 99, 51, 10.8, 0.7, 0.2, 'anda'],
+  ['Greek yogurt (high protein, plain)', '1 cup (200 g)', 200, 120, 20, 7, 0.8, 'skyr'],
+  ['Protein bar', '1 bar (60 g)', 60, 220, 20, 22, 7, ''],
+  ['Peanut butter toast', '1 slice + 1 tbsp', 45, 165, 7, 15, 8.8, ''],
+  ['Sprouted moong (raw)', '1 cup', 100, 30, 3, 6, 0.2, 'sprouts'],
+  ['Chicken tikka masala', '1 katori', 150, 290, 22, 9, 18, 'murgh'],
+  ['Egg roll (Kolkata style)', '1 roll', 180, 400, 13, 42, 20, 'anda roll'],
+  ['Chicken sandwich (plain)', '1 sandwich', 160, 300, 20, 30, 10, ''],
+  ['Chole bhature', '1 plate (2 bhature)', 350, 760, 19, 90, 36, 'chhole'],
+  ['Rajma chawal', '1 plate', 350, 450, 15, 75, 9, 'rajma rice'],
+  ['Dal chawal', '1 plate', 350, 400, 13, 72, 6, 'dal rice'],
+  ['Thali (veg, home style)', '1 thali', 600, 750, 22, 105, 26, 'meal'],
+  ['Thali (restaurant, veg)', '1 thali', 750, 1100, 28, 135, 48, 'meal'],
+  ['Mess / canteen lunch', '1 plate', 500, 700, 18, 100, 24, 'hostel college'],
+  ['Hakka noodles (veg)', '1 plate', 250, 420, 9, 62, 15, 'chowmein'],
+  ['Manchurian (veg, gravy)', '1 bowl', 150, 260, 5, 25, 16, ''],
+  ['Biryani (restaurant, chicken)', '1 full plate', 450, 850, 38, 95, 34, 'biriyani'],
+  ['Paneer tikka roll', '1 roll', 220, 470, 18, 46, 23, 'kathi'],
+  ['Masala maggi', '1 pack cooked', 75, 330, 7, 45, 13, 'noodles instant'],
+  ['Corn chaat', '1 cup', 150, 160, 5, 30, 3, 'bhutta'],
+  ['Fruit chaat', '1 bowl', 200, 130, 2, 32, 0.5, ''],
+  ['Peanut chikki', '1 piece (25 g)', 25, 125, 4, 14, 6, 'gajak'],
+  ['Murmura (puffed rice)', '1 cup', 15, 60, 1, 13, 0.2, 'kurmura mamra'],
+  ['Banana chips', '30 g', 30, 160, 0.7, 17, 10, 'kerala'],
+  ['Aloo bhujia', '30 g', 30, 170, 4, 15, 11, 'namkeen'],
+  ['Digestive biscuits', '2 biscuits', 30, 145, 2, 20, 6.5, ''],
+  ['Rusk / toast', '2 pieces', 30, 125, 3, 22, 2.5, 'cake rusk'],
+  ['Bun maska', '1 bun', 80, 290, 6, 38, 12, 'irani cafe'],
+  ['Brownie', '1 piece (60 g)', 60, 260, 3, 33, 13, ''],
+  ['Chocolate bar (milk)', '1 bar (40 g)', 40, 215, 3, 24, 12, 'dairy milk'],
+  ['Ice cream cone', '1 cone', 110, 250, 4, 32, 12, 'cornetto'],
+  ['Kulfi', '1 stick (60 g)', 60, 150, 4, 16, 8, ''],
+  ['Gulab jamun (2 pieces with syrup)', '2 pieces', 100, 360, 4, 55, 14, ''],
+  ['Oats (cooked with water)', '1 bowl', 250, 160, 6, 27, 3, 'porridge'],
+  ['Quinoa (cooked)', '1 cup', 185, 220, 8, 39, 3.6, ''],
+  ['Brown bread sandwich (veg)', '1 sandwich', 150, 230, 8, 34, 6, ''],
+
   // ---- Raw ingredients (for home cooking) ----
   ['Whole wheat atta (raw)', '100 g', 100, 340, 12, 69, 1.7, 'flour'],
   ['Rice (raw)', '100 g', 100, 350, 7, 78, 0.5, 'chawal'],
@@ -278,3 +387,18 @@ const INDB_FOODS = INDB.map(([name, serving, g, kcal, protein, carbs, fat], i) =
 }));
 
 export const FOODS = [...LIB, ...INDB_FOODS];
+
+// ~7,200 generic foods and drinks from USDA FoodData Central, loaded the first time you search
+// (about 0.7 MB) so the app still opens instantly.
+let usda = null, usdaP = null;
+export function usdaFoods() { return usda || []; }
+export function loadUSDA() {
+  usdaP = usdaP || import('./foods-usda.js').then(({ USDA }) => {
+    usda = USDA.map(([name, serving, g, kcal, protein, carbs, fat], i) => ({
+      id: 'usda-' + i, src: 'usda', name, serving, g, kcal, protein, carbs, fat,
+      _s: name.toLowerCase().replace(/[,()]/g, ' '),
+    }));
+    return usda;
+  }).catch(() => { usdaP = null; return []; });
+  return usdaP;
+}

@@ -97,7 +97,7 @@ export default async function settingsView(el) {
           <button class="btn danger" id="dz-wipe" style="margin-top:10px">${icon('trash', 'ic-sm')} Delete data on this device</button>
         </section>
         <p class="tiny faint" style="text-align:center">LeanLog ${esc(CONFIG.version)} · your data stays on your devices and your Google Drive</p>
-        <p class="tiny faint" style="text-align:center">Food data: Indian Nutrient Databank (Vijayakumar, Dubasi, Awasthi and Jaacks, 2024) and Open Food Facts (ODbL).</p>
+        <p class="tiny faint" style="text-align:center">Food data: Indian Nutrient Databank (Vijayakumar, Dubasi, Awasthi and Jaacks, 2024), USDA FoodData Central (public domain) and Open Food Facts (ODbL).</p>
       </div>
     </div>`;
 
