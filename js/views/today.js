@@ -121,6 +121,11 @@ export default async function todayView(el, { arg }) {
         ${mainPhoto ? `<span class="pill">${photos.length} photo${photos.length > 1 ? 's' : ''} · done</span>` : ''}
       </a>
 
+      ${isToday && left > 0 ? `<a class="card tap tile-link span2" href="#/food/${date}?ideas=1">
+        <div class="icon-chip">${icon('star')}</div>
+        <div class="grow"><div style="font-weight:600">What can I eat?</div><div class="small muted">Ideas that fit your ${fmt(left)} kcal left</div></div>${icon('right', 'ic-sm')}
+      </a>` : ''}
+
       ${showReview ? `<a class="card tap tile-link span2" href="#/review/${rw}">
         <div class="icon-chip">${icon('chart')}</div>
         <div class="grow"><div style="font-weight:600">Your weekly check-in is ready</div><div class="small muted">How last week went, with tips and a target check</div></div>${icon('right', 'ic-sm')}

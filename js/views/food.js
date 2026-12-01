@@ -6,6 +6,8 @@ import { sumNutrients } from '../calc.js';
 import { FOODS, loadUSDA, usdaFoods } from '../foods-data.js';
 import { dateNav } from './shared.js';
 import { aiMealSheet } from './aimeal.js';
+import { recipeSheet } from './recipe.js';
+import { suggestSheet } from './suggest.js';
 
 export const MEALS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['snacks', 'Snacks'], ['dinner', 'Dinner']];
 const mealLabel = k => (MEALS.find(m => m[0] === k) || [, 'Other'])[1];
@@ -15,12 +17,13 @@ function defaultMeal() {
   return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 19 ? 'snacks' : 'dinner';
 }
 
-export default async function foodView(el, { arg }) {
+export default async function foodView(el, { arg, params = {} }) {
   const date = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : todayStr();
   const [profile, entries, savedMeals, yEntries] = await Promise.all([
     db.getProfile(), db.list('food', date, date), db.list('meal'), db.list('food', addDays(date, -1), addDays(date, -1)),
   ]);
   const rerender = () => foodView(el, { arg: date });
+  if (params.ideas) { history.replaceState(null, '', `#/food/${date}`); setTimeout(() => suggestSheet(date, rerender), 50); }
   const tot = sumNutrients(entries);
   const kcalT = profile.kcalTarget || 2000;
   const left = kcalT - tot.kcal;
@@ -60,6 +63,7 @@ export default async function foodView(el, { arg }) {
               <div class="stat"><div class="label">${l}</div><div class="v" style="font-size:17px">${fmt(v)}<span class="small muted">${t ? ` / ${fmt(t)}` : ''} g</span></div>
               <div class="bar" style="height:5px;margin-top:6px"><i style="width:${t ? pct(v, t) : 0}%;background:${c}"></i></div></div>`).join('')}
           </div>
+          <button class="btn block" id="fd-ideas" style="margin-top:12px">${icon('star', 'ic-sm')} What can I eat?</button>
         </section>
         ${savedMeals.length ? `<section class="card"><div class="card-head"><h3>Usual meals</h3><span class="tiny faint">Tap to add · hold to delete</span></div>
           <div class="chips">${savedMeals.map(m => `<button class="pill accent" data-usual="${m.id}">${esc(m.name)} · ${fmt(sumNutrients(m.items).kcal)}</button>`).join('')}</div></section>` : ''}
@@ -71,6 +75,7 @@ export default async function foodView(el, { arg }) {
 
   el.onclick = async e => {
     if (e.target.closest('#fd-ai')) return aiMealSheet(date, defaultMeal(), rerender);
+    if (e.target.closest('#fd-ideas')) return suggestSheet(date, rerender);
     const t = e.target.closest('[data-add],[data-entry],[data-copy],[data-save-meal],[data-usual]');
     if (!t) return;
     if (t.dataset.add) return addFoodSheet(date, t.dataset.add, rerender);
@@ -138,6 +143,7 @@ async function addFoodSheet(date, meal, onDone) {
         <div class="row wrap" style="gap:6px;margin:10px 0 4px">
           <button class="pill accent" id="fs-ai">${icon('camera', 'ic-sm')} Scan meal with AI</button>
           <button class="pill" id="fs-quick">${icon('plus', 'ic-sm')} Quick add calories</button>
+          <button class="pill" id="fs-recipe">${icon('food', 'ic-sm')} Build a recipe</button>
           <button class="pill" id="fs-new">${icon('edit', 'ic-sm')} Create food</button>
         </div>
         <div id="fs-results" style="margin-top:6px"></div>`;
@@ -150,14 +156,17 @@ async function addFoodSheet(date, meal, onDone) {
       const item = (f, i) => `<div class="list-item tap" data-i="${i}">
           <div class="grow"><div class="t ellipsis">${esc(f.name)}${f.brand ? ` <span class="muted small">· ${esc(f.brand)}</span>` : ''}</div>
             <div class="s">${esc(f.serving)}${f.g && !/\bg\b|ml/.test(f.serving) ? ` (${fmt(f.g)} g)` : ''} · P ${fmt(f.protein, 1)} · C ${fmt(f.carbs)} · F ${fmt(f.fat)}</div></div>
-          <div style="text-align:right"><div class="num" style="font-weight:600">${fmt(f.kcal)}</div><div class="result-src">${srcLabel(f.src)}</div></div></div>`;
+          <div style="text-align:right"><div class="num" style="font-weight:600">${fmt(f.kcal)}</div><div class="result-src">${f.recipe ? 'Recipe' : srcLabel(f.src)}</div></div></div>`;
 
       let shown = [];
       const draw = () => {
         const query = q.value.trim().toLowerCase();
         if (!query) {
-          shown = recents.slice(0, 25);
-          out.innerHTML = shown.length ? `<div class="label" style="margin:6px 0">Recent</div><div class="list">${shown.map(item).join('')}</div>`
+          const recipes = custom.filter(f => f.recipe).map(f => ({ ...f, src: 'cfood' }));
+          shown = [...recipes, ...recents.slice(0, 25)];
+          out.innerHTML = shown.length
+            ? `${recipes.length ? `<div class="label" style="margin:6px 0">Your recipes</div><div class="list">${recipes.map(item).join('')}</div>` : ''}
+               ${recents.length ? `<div class="label" style="margin:14px 0 6px">Recent</div><div class="list">${recents.slice(0, 25).map((f, i) => item(f, i + recipes.length)).join('')}</div>` : ''}`
             : `<div class="empty">${icon('search')}<p>Search the Indian food library, scan a packet's barcode, or quick-add calories.</p></div>`;
           return;
         }
@@ -176,6 +185,10 @@ async function addFoodSheet(date, meal, onDone) {
       draw();
       $('#fs-quick', body).onclick = async () => { if (await quickAddSheet(date, meal)) { changed = true; close(); } };
       $('#fs-ai', body).onclick = async () => { if (await aiMealSheet(date, meal)) { changed = true; close(); } };
+      $('#fs-recipe', body).onclick = async () => {
+        const f = await recipeSheet(null, q.value.trim());
+        if (f) { custom.push(f); pick(f); }
+      };
       $('#fs-new', body).onclick = async () => {
         const f = await customFoodSheet(q.value.trim());
         if (f) { custom.push(f); pick(f); }
@@ -189,9 +202,9 @@ async function addFoodSheet(date, meal, onDone) {
   if (changed) onDone();
 }
 
-function srcLabel(s) { return { lib: 'Library', indb: 'INDB', usda: 'USDA', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
+export function srcLabel(s) { return { lib: 'Library', indb: 'INDB', usda: 'USDA', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
 
-function buildRecents(rows) {
+export function buildRecents(rows) {
   const map = new Map();
   for (const e of rows) {
     const key = e.name.toLowerCase() + '|' + (e.per?.serving || '');
@@ -203,7 +216,7 @@ function buildRecents(rows) {
   return [...map.values()].sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).map(x => x.food);
 }
 
-function search(query, custom, recents) {
+export function search(query, custom, recents) {
   const toks = query.split(/\s+/).filter(Boolean);
   const pool = [
     ...custom.map(f => ({ ...f, src: 'cfood', _s: (f.name + ' ' + (f.brand || '')).toLowerCase() })),
@@ -246,8 +259,8 @@ export function portionSheet(food, { date, meal, entry = null, onDone }) {
       let qty = entry?.qty ?? 1;
       const canGrams = !!food.g;
       body.innerHTML = `
-        <h3>${esc(food.name)}</h3>
-        <p class="small muted" style="margin-bottom:12px">${food.brand ? esc(food.brand) + ' · ' : ''}${esc(/^\d|^½/.test(food.serving) ? food.serving : '1 ' + food.serving)}${food.g ? ` ≈ ${fmt(food.g)} g` : ''} = ${fmt(food.kcal)} kcal</p>
+        <div class="row between"><h3>${esc(food.name)}</h3>${food.recipe && food.id ? `<button class="btn sm ghost" id="p-edit-recipe">${icon('edit', 'ic-sm')} Edit recipe</button>` : ''}</div>
+        <p class="small muted" style="margin-bottom:12px">${food.brand ? esc(food.brand) + ' · ' : ''}${esc(/^\d|^½/.test(food.serving) ? food.serving : '1 ' + food.serving)}${food.g && !/\d\s*g\b/.test(food.serving) ? ` ≈ ${fmt(food.g)} g` : ''} = ${fmt(food.kcal)} kcal</p>
         ${canGrams ? `<div class="seg" style="margin-bottom:10px"><button data-u="serving">Servings</button><button data-u="g">Grams</button></div>` : ''}
         <div class="row">
           <button class="btn icon" id="p-minus" aria-label="Less">−</button>
@@ -267,6 +280,8 @@ export function portionSheet(food, { date, meal, entry = null, onDone }) {
           ${entry ? `<button class="btn danger" id="p-del">${icon('trash')} Delete</button>` : ''}
           <button class="btn primary grow" id="p-save">${entry ? 'Save' : 'Add'}</button></div>`;
       const qIn = $('#p-qty', body);
+      const er = $('#p-edit-recipe', body);
+      if (er) er.onclick = async () => { const saved = await recipeSheet(food); if (saved) { close(); toast('Recipe updated. Search for it again to log the new version.'); } };
       const chipVals = () => unit === 'g' ? [50, 100, 150, 200, 250] : [0.5, 1, 1.5, 2, 3];
       const step = () => unit === 'g' ? 10 : 0.5;
       const sync = () => {

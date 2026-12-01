@@ -226,6 +226,80 @@ export async function scanMeal({ image, description }) {
   return parseFoodReply(reply);
 }
 
+// ---------- "What can I eat?" ----------
+const IDEAS_SYSTEM = `You suggest what an Indian user tracking fat loss could eat next, to fit what's left of their day.
+- Give exactly 3 different ideas that fit within the calories left and help reach the protein target.
+- Prefer simple, realistic Indian options they can make or buy now; reuse foods they already eat when it fits.
+- Respect the meal (breakfast, lunch, snacks, dinner) and time of day.
+- Each idea lists its foods with a portion (katori, roti count, grams, pieces) and calories and protein per food.
+- If very few calories are left, suggest light, filling, high-protein options.
+- "why": one short sentence on why it fits (for example "high protein, keeps you 150 kcal under").`;
+
+const IDEAS_SCHEMA = {
+  type: 'object',
+  properties: {
+    ideas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' }, why: { type: 'string' },
+          items: { type: 'array', items: { type: 'object', properties: {
+            name: { type: 'string' }, portion: { type: 'string' }, kcal: { type: 'number' }, protein: { type: 'number' }, carbs: { type: 'number' }, fat: { type: 'number' },
+          }, required: ['name', 'portion', 'kcal', 'protein', 'carbs', 'fat'], additionalProperties: false } },
+        },
+        required: ['title', 'why', 'items'], additionalProperties: false,
+      },
+    },
+  },
+  required: ['ideas'], additionalProperties: false,
+};
+const IDEAS_FORMAT_HINT = `Reply with only this JSON inside a \`\`\`json code block, and nothing else:
+{"ideas":[{"title":"Paneer bhurji with roti","why":"35 g protein, fits with 120 kcal to spare","items":[{"name":"Paneer bhurji","portion":"1 katori (120 g)","kcal":260,"protein":15,"carbs":6,"fat":20},{"name":"Roti","portion":"1 medium","kcal":110,"protein":3,"carbs":19,"fat":2.5}]}]}`;
+
+export function ideasPrompt(ctx) {
+  return `Meal: ${ctx.meal}. Time: ${ctx.time}.
+Calories left today: ${Math.round(ctx.kcalLeft)} kcal. Protein still needed: ${Math.max(0, Math.round(ctx.proteinLeft))} g.
+Already eaten today: ${ctx.eaten || 'nothing yet'}.
+Foods they often eat: ${ctx.usual || 'unknown'}.${ctx.note ? `\nPreference: ${ctx.note}` : ''}`;
+}
+export function ideasCopyPrompt(ctx) { return `${IDEAS_SYSTEM}\n\n${ideasPrompt(ctx)}\n\n${IDEAS_FORMAT_HINT}`; }
+
+export function parseIdeasReply(text) {
+  const obj = parseLooseJson(text);
+  const list = Array.isArray(obj?.ideas) ? obj.ideas : Array.isArray(obj) ? obj : null;
+  if (!list) throw new Error("Couldn't find the ideas in that reply. Copy the whole reply, including the { } brackets.");
+  const n = v => { const x = parseFloat(v); return isFinite(x) && x >= 0 ? x : 0; };
+  const ideas = list.filter(i => i && Array.isArray(i.items) && i.items.length).slice(0, 5).map(i => ({
+    title: String(i.title || 'Idea').slice(0, 80), why: String(i.why || '').slice(0, 160),
+    items: i.items.filter(x => x && x.name).map(x => ({ name: String(x.name).slice(0, 80), portion: String(x.portion || '1 serving').slice(0, 40),
+      kcal: Math.round(n(x.kcal)), protein: Math.round(n(x.protein) * 10) / 10, carbs: Math.round(n(x.carbs) * 10) / 10, fat: Math.round(n(x.fat) * 10) / 10 })),
+  }));
+  if (!ideas.length) throw new Error('The reply had no meal ideas.');
+  return ideas;
+}
+
+export async function suggestMeals(ctx) {
+  const reply = await run({ system: IDEAS_SYSTEM, text: ideasPrompt(ctx) + '\n\n' + IDEAS_FORMAT_HINT, schema: IDEAS_SCHEMA, effort: 'low' });
+  return parseIdeasReply(reply);
+}
+
+/** Clean up JSON that chat apps mangle on copy, then parse the first object or array in it. */
+export function parseLooseJson(text) {
+  if (!text || !text.trim()) throw new Error('The reply is empty.');
+  const cleaned = text
+    .replace(/```(?:json)?/gi, '')
+    .replace(/\\([[\]{}_*#()~`>!|+\-.])/g, '$1')
+    .replace(/[“”„″]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/[   ]/g, ' ')
+    .replace(/,\s*([}\]])/g, '$1');
+  const tryParse = s => { try { return JSON.parse(s); } catch { return null; } };
+  const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}');
+  let obj = a >= 0 && b > a ? tryParse(cleaned.slice(a, b + 1)) : null;
+  if (!obj) { const c = cleaned.indexOf('['), d = cleaned.lastIndexOf(']'); if (c >= 0 && d > c) obj = tryParse(cleaned.slice(c, d + 1)); }
+  return obj;
+}
+
 /** Weekly coaching text from a plain-text summary of the week. */
 export async function coachWeek(summary) {
   return run({ system: COACH_SYSTEM, text: summary });
