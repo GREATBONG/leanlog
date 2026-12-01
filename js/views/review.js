@@ -17,9 +17,9 @@ export default async function reviewView(el, { arg }) {
   const start = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? weekKey(arg) : lastReviewWeek();
   const end = addDays(start, 6);
   const prevStart = addDays(start, -7);
-  const [profile, weights, foods, workouts, meas, photos, note] = await Promise.all([
+  const [profile, weights, foods, workouts, meas, photos, note, dailies] = await Promise.all([
     db.getProfile(), db.list('weight'), db.list('food', addDays(start, -28), end), db.list('workout'),
-    db.list('meas'), db.list('photo', prevStart, end), db.get('wn-' + start),
+    db.list('meas'), db.list('photo', prevStart, end), db.get('wn-' + start), db.list('daily', start, end),
   ]);
   await db.kvSet('reviewSeen', start);
 
@@ -50,6 +50,9 @@ export default async function reviewView(el, { arg }) {
     if (best > prevBest[k] + 0.01 && !prs.find(p => p.k === k)) prs.push({ k, name: e.name, best, gain: best - prevBest[k] });
   }
 
+  const stepDays = dailies.filter(d => d.steps > 0), waterDays = dailies.filter(d => d.water > 0);
+  const avgSteps = stepDays.length ? stepDays.reduce((a, d) => a + d.steps, 0) / stepDays.length : null;
+  const avgWater = waterDays.length ? waterDays.reduce((a, d) => a + d.water, 0) / waterDays.length : null;
   const mThis = meas.filter(m => m.date >= start && m.date <= end).pop();
   const mPrev = mThis ? meas.filter(m => m.date < start).pop() : null;
   const bf = m => (m ? m.bfManual ?? m.bfNavy ?? null : null);
@@ -77,6 +80,7 @@ export default async function reviewView(el, { arg }) {
   if (proT && avgPro != null && avgPro < proT * 0.85) tips.push(`Protein averaged ${fmt(avgPro)} g against ${fmt(proT)} g. Add an easy source: curd, paneer, eggs, dal, soya chunks or whey.`);
   if (pctBw != null && pctBw > 1.2) tips.push(`You're losing fast. Add about 150–200 kcal a day to protect muscle and energy.`);
   if (suggested && Math.abs(suggested - kcalT) >= 100) tips.push(`Your real maintenance is about ${fmt(Math.round(tdee.value / 10) * 10)} kcal. For ${goalRate} kg a week, a target of ${fmt(suggested)} kcal fits better than ${fmt(kcalT)}.`);
+  if (avgSteps && avgSteps < (profile.stepsTarget || 8000) * 0.7) tips.push(`Steps averaged ${fmt(Math.round(avgSteps / 100) * 100)} a day. A 20-minute walk after one meal adds about 2,500 and helps fat loss without eating less.`);
   if (!wk.length) tips.push('No workouts logged. Strength training while cutting is what keeps the weight you lose coming from fat, not muscle.');
   if (prs.length) tips.push(`New best on ${prs.map(p => p.name).join(', ')}. Strength going up during a cut is a great sign.`);
   if (!tips.length) tips.push('Solid week: consistent logging, on pace. Keep doing exactly this.');
@@ -125,7 +129,9 @@ export default async function reviewView(el, { arg }) {
         <section class="card" id="rv-ai"></section>
         <section class="card">
           <div class="card-head"><h2>${icon('dumbbell')} Training</h2></div>
-          <div class="grid2">${stat('Workouts', wk.length)}${stat('Sets logged', sets)}</div>
+          <div class="grid2">${stat('Workouts', wk.length)}${stat('Sets logged', sets)}
+            ${avgSteps ? stat('Avg steps', fmt(Math.round(avgSteps / 100) * 100), `${stepDays.length} day${stepDays.length > 1 ? 's' : ''} logged`) : ''}
+            ${avgWater ? stat('Avg water', fmt(avgWater, 1) + ' glasses', `${fmt(avgWater * 0.25, 1)} L a day`) : ''}</div>
           ${prs.length ? `<div class="list" style="margin-top:8px">${prs.map(p => `<div class="list-item"><span class="pill good">Best</span><div class="grow">${esc(p.name)}</div><span class="num small">${fmt(p.best, 1)} kg <span class="good">${signed(p.gain, 1)}</span></span></div>`).join('')}</div>` : ''}
         </section>
         ${mThis ? `<section class="card"><div class="card-head"><h2>${icon('tape')} Measurements</h2></div>
@@ -161,7 +167,7 @@ export default async function reviewView(el, { arg }) {
   // ---- AI coach ----
   const aiSet = await AI.getAiSettings();
   const copyMode = aiSet.provider === 'copy';
-  const summary = () => weekSummary({ profile, start, end, days, kcalBy, proBy, kcalT, proT, tEnd, tStart, change, weighIns, trend, wk, prs, mThis, mPrev, bf, tdee, suggested, goalRate, foods, workouts, noteText: noteRec.text });
+  const summary = () => weekSummary({ profile, start, end, days, kcalBy, proBy, kcalT, proT, tEnd, tStart, change, weighIns, trend, wk, prs, mThis, mPrev, bf, tdee, suggested, goalRate, foods, workouts, avgSteps, avgWater, noteText: noteRec.text });
   const box = $('#rv-ai', el);
   const drawAi = (msg = '', cls = 'muted') => {
     box.innerHTML = `<div class="card-head"><h2>${icon('star')} AI coach</h2>${noteRec.ai ? `<span class="tiny faint">${noteRec.aiAt ? esc(fmtDate(new Date(noteRec.aiAt).toISOString().slice(0, 10))) : ''}</span>` : ''}</div>
@@ -228,6 +234,8 @@ function weekSummary(d) {
   const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, c]) => `${n}${c > 1 ? ` ×${c}` : ''}`);
   if (top.length) lines.push(`COMMON FOODS: ${top.join(', ')}.`);
   if (d.tdee.value) lines.push(`ESTIMATED MAINTENANCE (from 3 weeks of logs and weight trend): ${Math.round(d.tdee.value)} kcal/day.${d.suggested ? ` Target for goal pace would be ${d.suggested} kcal.` : ''}`);
+  if (d.avgSteps) lines.push(`STEPS: about ${Math.round(d.avgSteps)} a day on logged days (target ${d.profile.stepsTarget || 8000}).`);
+  if (d.avgWater) lines.push(`WATER: about ${d.avgWater.toFixed(1)} glasses (250 ml) a day on logged days.`);
   lines.push(`TRAINING: ${d.wk.length} workout${d.wk.length === 1 ? '' : 's'}.`);
   for (const w of d.wk) {
     const ex = (w.exercises || []).filter(e => e.name).map(e => {

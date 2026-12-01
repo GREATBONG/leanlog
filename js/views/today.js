@@ -1,6 +1,6 @@
 // Today: the daily dashboard — weight, food totals, photo, workout, quick actions.
 import * as db from '../db.js';
-import { esc, fmt, fmtDay, today as todayStr, daysBetween, icon, addDays, parseDate, countUp } from '../util.js';
+import { esc, fmt, fmtDay, today as todayStr, daysBetween, icon, addDays, parseDate, countUp, sheet, num, toast } from '../util.js';
 import { weightTrend, trendAt, weeklyRate, sumNutrients } from '../calc.js';
 import { dateNav, weightSheet, measureSheet } from './shared.js';
 import { photoUrl } from './photos.js';
@@ -13,9 +13,9 @@ let countedOnce = false;
 
 export default async function todayView(el, { arg }) {
   const date = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : todayStr();
-  const [profile, weights, foods, workouts, photos, meas] = await Promise.all([
+  const [profile, weights, foods, workouts, photos, meas, daily] = await Promise.all([
     db.getProfile(), db.list('weight'), db.list('food', date, date), db.list('workout', date, date),
-    db.list('photo', date, date), db.list('meas'),
+    db.list('photo', date, date), db.list('meas'), db.get('d-' + date),
   ]);
   const rerender = () => todayView(el, { arg: date });
 
@@ -50,6 +50,8 @@ export default async function todayView(el, { arg }) {
   const showReview = date === todayStr() && (await db.kvGet('reviewSeen')) !== rw && weights.some(w => w.date >= rw && w.date <= addDays(rw, 6));
 
   const isToday = date === todayStr();
+  const water = daily?.water || 0, steps = daily?.steps || 0;
+  const waterT = profile.waterTarget || 8, stepsT = profile.stepsTarget || 8000;
   const h = new Date().getHours();
   const hello = !isToday ? (dayN > 0 ? `Day ${dayN}` : 'Looking back') : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const title = isToday ? parseDate(date).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : fmtDay(date);
@@ -103,12 +105,29 @@ export default async function todayView(el, { arg }) {
         ${goalLine ? `<div class="tiny muted" style="margin-top:8px">${esc(goalLine)}</div>` : ''}
       </button>
 
-      <div class="card mist">
+      <div class="card">
         <span class="eyebrow">Streak</span>
         <div class="mid" style="margin-top:12px"><span data-count="${streak}">${streak}</span><span class="unit">day${streak === 1 ? '' : 's'}</span></div>
         <div class="small" style="opacity:.72">${streak ? 'weighed in daily' : 'weigh in to start one'}</div>
         <div class="week-strip">${week.map(d => `<b class="${wset.has(d) ? 'on' : ''}">${parseDate(d).toLocaleDateString('en-IN', { weekday: 'narrow' })}</b>`).join('')}</div>
       </div>
+
+      <div class="card mist" id="t-water">
+        <div class="row between"><span class="eyebrow">Water</span><span class="tiny" style="opacity:.7">${water * 250 >= 1000 ? fmt(water * 0.25, 2) + ' L' : fmt(water * 250) + ' ml'}</span></div>
+        <div class="mid" style="margin-top:12px">${water}<span class="unit">/ ${waterT} glasses</span></div>
+        <div class="drops" aria-hidden="true">${[...Array(Math.max(waterT, water))].map((_, i) => `<i class="${i < water ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="row" style="gap:8px;margin-top:12px">
+          <button class="btn sm icon round" data-water="-1" aria-label="Remove a glass" style="background:transparent;box-shadow:inset 0 0 0 1px currentColor;color:inherit">−</button>
+          <button class="btn sm grow" data-water="1" style="background:var(--mist-text);color:var(--mist);box-shadow:none">${icon('plus', 'ic-sm')} Glass</button>
+        </div>
+      </div>
+
+      <button class="card tap" id="t-steps" style="text-align:left;font:inherit;color:inherit;cursor:pointer">
+        <div class="row between"><span class="eyebrow">Steps</span>${icon(steps ? 'edit' : 'plus', 'ic-sm')}</div>
+        <div class="mid" style="margin-top:12px">${steps ? fmt(steps) : '–'}<span class="unit">/ ${fmt(stepsT)}</span></div>
+        <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100, steps / stepsT * 100)}%"></i></div>
+        <div class="small muted" style="margin-top:10px">${steps >= stepsT ? 'Goal done' : steps ? `${fmt(stepsT - steps)} to go` : 'Copy from your phone\'s step counter'}</div>
+      </button>
 
       <a class="card tap ${w0 ? 'ember' : ''}" href="${w0 ? `#/train/${w0.id}` : `#/train/new?date=${date}`}" style="color:${w0 ? '#fff' : 'inherit'};text-decoration:none">
         <div class="row between"><span class="eyebrow">Workout</span>${icon(w0 ? 'right' : 'plus', 'ic-sm')}</div>
@@ -141,6 +160,12 @@ export default async function todayView(el, { arg }) {
 
   el.querySelector('#t-weigh').onclick = () => weightSheet(date, rerender);
   el.querySelector('#t-meas').onclick = () => measureSheet(date, rerender);
+  el.querySelectorAll('[data-water]').forEach(b => b.onclick = async () => {
+    const d = (await db.get('d-' + date)) || { id: 'd-' + date, type: 'daily', date };
+    d.water = Math.max(0, (d.water || 0) + +b.dataset.water);
+    await db.put(d); rerender();
+  });
+  el.querySelector('#t-steps').onclick = () => stepsSheet(date, rerender);
   if (!countedOnce) {
     countedOnce = true;
     const sp = document.getElementById('splash');
@@ -176,4 +201,25 @@ function loggingStreak(weights, date) {
   let d = set.has(date) ? date : addDays(date, -1), n = 0;
   while (set.has(d)) { n++; d = addDays(d, -1); }
   return n;
+}
+
+function stepsSheet(date, onSave) {
+  return sheet({
+    title: `Steps · ${fmtDay(date)}`,
+    async render(body, close) {
+      const d = (await db.get('d-' + date)) || { id: 'd-' + date, type: 'daily', date };
+      body.innerHTML = `<p class="muted small" style="margin-bottom:12px">Copy today's count from your phone's step counter (Google Fit, Samsung Health or your watch).</p>
+        <input class="big-input" id="st-n" type="number" inputmode="numeric" min="0" max="100000" value="${d.steps ?? ''}" placeholder="8000">
+        <button class="btn primary block" id="st-save" style="margin-top:12px">Save</button>`;
+      const inp = body.querySelector('#st-n');
+      setTimeout(() => inp.focus(), 50);
+      const save = async () => {
+        const n = Math.round(num(inp.value) ?? -1);
+        if (n < 0 || n > 100000) { toast('Enter a number of steps'); return; }
+        await db.put({ ...d, steps: n }); toast('Steps saved'); close(true); onSave();
+      };
+      body.querySelector('#st-save').onclick = save;
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    },
+  });
 }

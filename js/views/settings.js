@@ -19,6 +19,7 @@ export default async function settingsView(el) {
   const cid = await sync.clientId();
   const connected = await sync.isConnected();
   const ai = await AI.getAiSettings();
+  const reminders = await getReminders();
 
   el.innerHTML = `
     <div class="page-head"><h1>Settings</h1></div>
@@ -54,6 +55,8 @@ export default async function settingsView(el) {
             <label class="field"><span>Protein</span><div class="input-suffix"><input id="s-pro" type="number" inputmode="numeric" value="${p.proteinTarget ?? ''}"><em>g</em></div></label>
             <label class="field"><span>Carbs (optional)</span><div class="input-suffix"><input id="s-carb" type="number" inputmode="numeric" value="${p.carbsTarget ?? ''}"><em>g</em></div></label>
             <label class="field"><span>Fat (optional)</span><div class="input-suffix"><input id="s-fat" type="number" inputmode="numeric" value="${p.fatTarget ?? ''}"><em>g</em></div></label>
+            <label class="field"><span>Water</span><div class="input-suffix"><input id="s-water" type="number" inputmode="numeric" value="${p.waterTarget ?? 8}"><em>glasses</em></div></label>
+            <label class="field"><span>Steps</span><div class="input-suffix"><input id="s-steps" type="number" inputmode="numeric" step="500" value="${p.stepsTarget ?? 8000}"><em>a day</em></div></label>
           </div>
           <p class="small muted" id="s-sugg-msg" style="margin-top:8px"></p>
           <button class="btn primary block" id="s-save" style="margin-top:10px">Save profile and targets</button>
@@ -93,6 +96,20 @@ export default async function settingsView(el) {
         </section>
 
         <section class="card">
+          <div class="card-head"><h2>Reminders</h2></div>
+          <p class="small muted">Reminders live in your calendar, so your phone notifies you even when LeanLog is closed.</p>
+          <div class="list" id="rm-list" style="margin-top:8px">${reminders.map((r, i) => `
+            <div class="list-item rm-row" data-r="${i}">
+              <input type="checkbox" data-f="on" ${r.on ? 'checked' : ''} style="width:20px;min-height:0;flex:none" aria-label="Include ${esc(r.label)}">
+              <div class="grow" style="min-width:0"><div class="t">${esc(r.label)}</div><div class="s">${r.weekly ? 'Every Sunday' : 'Every day'}</div></div>
+              <input type="time" data-f="time" value="${r.time}">
+              <a class="btn sm ghost icon" data-gcal="${i}" target="_blank" rel="noopener" aria-label="Add to Google Calendar" title="Add to Google Calendar">${icon('plus', 'ic-sm')}</a>
+            </div>`).join('')}</div>
+          <div class="row wrap" style="margin-top:10px"><button class="btn" id="rm-ics">${icon('upload', 'ic-sm')} Download calendar file</button></div>
+          <p class="tiny faint" style="margin-top:6px">The + button opens Google Calendar with that reminder filled in. The calendar file adds all ticked reminders to any calendar app.</p>
+        </section>
+
+        <section class="card">
           <div class="card-head"><h2>Backup</h2></div>
           <p class="small muted">Download everything (including photos) as one file, or restore from one. Restoring merges: it never deletes newer entries.</p>
           <p class="small" id="st-persist" style="margin-top:8px"></p>
@@ -119,6 +136,34 @@ export default async function settingsView(el) {
     el.querySelectorAll('[data-theme-opt]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
   };
 
+  // ---- reminders ----
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+  const saveRem = () => db.kvSet('reminders', reminders);
+  const gcalUrl = r => {
+    const [h, m] = r.time.split(':').map(Number);
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    if (r.weekly) d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); // next Sunday
+    const stamp = (dt, addMin = 0) => { const x = new Date(dt); x.setHours(h, m + addMin, 0, 0); const p2 = n => String(n).padStart(2, '0'); return `${x.getFullYear()}${p2(x.getMonth() + 1)}${p2(x.getDate())}T${p2(x.getHours())}${p2(x.getMinutes())}00`; };
+    const q = new URLSearchParams({ action: 'TEMPLATE', text: 'LeanLog: ' + r.label, details: r.details + ' https://greatbong.github.io/leanlog/',
+      dates: `${stamp(d)}/${stamp(d, 10)}`, ctz: tz, recur: `RRULE:FREQ=${r.weekly ? 'WEEKLY;BYDAY=SU' : 'DAILY'}` });
+    return 'https://calendar.google.com/calendar/render?' + q.toString();
+  };
+  const refreshLinks = () => el.querySelectorAll('[data-gcal]').forEach(a => { a.href = gcalUrl(reminders[+a.dataset.gcal]); });
+  refreshLinks();
+  $('#rm-list', el).addEventListener('change', e => {
+    const row = e.target.closest('[data-r]'); if (!row) return;
+    const r = reminders[+row.dataset.r];
+    if (e.target.dataset.f === 'on') r.on = e.target.checked;
+    if (e.target.dataset.f === 'time' && e.target.value) r.time = e.target.value;
+    saveRem(); refreshLinks();
+  });
+  $('#rm-ics', el).onclick = () => {
+    const on = reminders.filter(r => r.on);
+    if (!on.length) { toast('Tick at least one reminder'); return; }
+    downloadBlob(new Blob([buildIcs(on)], { type: 'text/calendar' }), 'leanlog-reminders.ics');
+    toast('Calendar file downloaded. Open it to add the reminders.');
+  };
+
   // ---- profile ----
   $('#s-suggest', el).onclick = () => {
     const prof = readProfile();
@@ -137,6 +182,7 @@ export default async function settingsView(el) {
     goalWeight: num($('#s-goal', el).value), startDate: $('#s-start', el).value || null, goalRate: +$('#s-rate', el).value,
     kcalTarget: num($('#s-kcal', el).value), proteinTarget: num($('#s-pro', el).value),
     carbsTarget: num($('#s-carb', el).value), fatTarget: num($('#s-fat', el).value),
+    waterTarget: num($('#s-water', el).value) || 8, stepsTarget: num($('#s-steps', el).value) || 8000,
   });
   $('#s-save', el).onclick = async () => { await db.saveProfile(readProfile()); toast('Profile saved'); };
 
@@ -260,3 +306,34 @@ function ago(t) {
 export { ago };
 
 function blobToDataUrl(b) { return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
+
+const DEFAULT_REMINDERS = [
+  { id: 'weigh', label: 'Weigh in and take your photo', details: "Log today's weight and photo in LeanLog.", time: '14:00', on: true },
+  { id: 'lunch', label: 'Log breakfast and lunch', details: 'Log what you ate so far today.', time: '13:30', on: false },
+  { id: 'dinner', label: "Log dinner and check today's total", details: "Log dinner and see where today landed.", time: '21:30', on: false },
+  { id: 'weekly', label: 'Measure and read your weekly check-in', details: 'Waist, neck and hips, then open your weekly check-in.', time: '19:00', on: false, weekly: true },
+];
+async function getReminders() {
+  const saved = (await db.kvGet('reminders')) || [];
+  return DEFAULT_REMINDERS.map(d => ({ ...d, ...(saved.find(x => x.id === d.id) || {}) }));
+}
+
+/** iCalendar file with one repeating event per reminder (local time, alert at the start). */
+function buildIcs(list) {
+  const p2 = n => String(n).padStart(2, '0');
+  const now = new Date();
+  const stampUtc = `${now.getUTCFullYear()}${p2(now.getUTCMonth() + 1)}${p2(now.getUTCDate())}T${p2(now.getUTCHours())}${p2(now.getUTCMinutes())}00Z`;
+  const esc2 = t => t.replace(/[\\;,]/g, m => '\\' + m);
+  const events = list.map(r => {
+    const [h, m] = r.time.split(':').map(Number);
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    if (r.weekly) d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+    const start = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(h)}${p2(m)}00`;
+    const e = new Date(d); e.setHours(h, m + 10);
+    const end = `${e.getFullYear()}${p2(e.getMonth() + 1)}${p2(e.getDate())}T${p2(e.getHours())}${p2(e.getMinutes())}00`;
+    return ['BEGIN:VEVENT', `UID:leanlog-${r.id}-${Date.now()}@leanlog`, `DTSTAMP:${stampUtc}`, `DTSTART:${start}`, `DTEND:${end}`,
+      `RRULE:FREQ=${r.weekly ? 'WEEKLY;BYDAY=SU' : 'DAILY'}`, `SUMMARY:${esc2('LeanLog: ' + r.label)}`, `DESCRIPTION:${esc2(r.details + ' https://greatbong.github.io/leanlog/')}`,
+      'TRANSP:TRANSPARENT', 'CLASS:PRIVATE', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc2(r.label)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].join('\r\n');
+  });
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LeanLog//Reminders//EN', 'CALSCALE:GREGORIAN', ...events, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+}
