@@ -3,6 +3,7 @@ import * as db from '../db.js';
 import { $, esc, fmt, signed, fmtDate, today as todayStr, addDays, icon, sheet, toast, daysBetween } from '../util.js';
 import { weightTrend, trendAt, weeklyRate, adaptiveTdee, e1rm, weekKey, estimateTdee, targetForRate } from '../calc.js';
 import { lastReviewWeek } from './review.js';
+import { shareSheet } from './share.js';
 import { chart } from '../charts.js';
 import { MEASURES, measureSheet, weightSheet } from './shared.js';
 
@@ -63,7 +64,7 @@ export default async function progressView(el) {
 
   el.innerHTML = `
     <div class="page-head"><div><h1>Progress</h1><div class="sub">${weights.length ? `Since ${esc(fmtDate(weights[0].date, { day: 'numeric', month: 'short', year: 'numeric' }))}` : 'Log a few days to see trends'}</div></div>
-      <div class="row wrap" style="justify-content:flex-end"><a class="btn sm" href="#/review/${lastReviewWeek()}">Weekly check-in</a>
+      <div class="row wrap" style="justify-content:flex-end"><a class="btn sm" href="#/review/${lastReviewWeek()}">Weekly check-in</a><button class="btn sm" id="p-share">Share</button>
       <div class="seg" id="rng">${[[30, '30d'], [90, '90d'], [365, '1y'], [0, 'All']].map(([v, l]) => `<button data-r="${v}" class="${v === range ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
 
     <div class="desk-grid">
@@ -201,6 +202,7 @@ export default async function progressView(el) {
   };
   const ap = $('#p-apply', el);
   if (ap) ap.onclick = async () => { await db.saveProfile({ ...profile, kcalTarget: suggested }); toast(`Calorie target set to ${fmt(suggested)} kcal`); rerender(); };
+  $('#p-share', el).onclick = () => shareSheet({ mode: 'all' });
   $('#rng', el).onclick = e => { const b = e.target.closest('[data-r]'); if (b) { range = +b.dataset.r; rerender(); } };
   $('#p-weigh', el).onclick = () => weightSheet(to, rerender);
   $('#p-meas', el).onclick = () => measureSheet(to, rerender);

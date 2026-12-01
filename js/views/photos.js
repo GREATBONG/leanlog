@@ -1,5 +1,6 @@
 // Progress photos: camera with "ghost" overlay of your last photo, timeline, before/after compare.
 import * as db from '../db.js';
+import { isLocked, requireUnlock } from '../lock.js';
 import { $, $$, esc, fmt, signed, fmtDay, fmtDate, today as todayStr, icon, uid, toast, confirmSheet, daysBetween, sheet, downloadBlob } from '../util.js';
 
 export const POSES = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']];
@@ -20,6 +21,16 @@ let selA = null, selB = null;
 let mode = 'slider';
 
 export default async function photosView(el, { arg, params }) {
+  if (await isLocked()) {
+    el.innerHTML = `<div class="page-head"><h1>Photos</h1></div>
+      <div class="card" style="text-align:center;padding:40px 20px">${icon('photo')}<h2 style="margin-top:10px">Photos are locked</h2>
+      <p class="small muted" style="margin:6px 0 16px">Unlock with your PIN or fingerprint to see or take progress photos.</p>
+      <button class="btn primary" id="ph-unlock">Unlock</button></div>`;
+    const go = async () => { if (await requireUnlock()) photosView(el, { arg, params }); };
+    el.querySelector('#ph-unlock').onclick = go;
+    go();
+    return;
+  }
   if (arg === 'camera') return camera(el, params);
   if (arg) return single(el, arg);
 

@@ -5,6 +5,8 @@ import { $, esc, fmt, signed, fmtDate, today as todayStr, addDays, icon, toast, 
 import { weightTrend, trendAt, adaptiveTdee, e1rm, weekKey, targetForRate, bestLiftsBefore } from '../calc.js';
 import { photoUrl } from './photos.js';
 import * as AI from '../ai.js';
+import { isLocked, requireUnlock } from '../lock.js';
+import { shareSheet } from './share.js';
 
 /** Monday of the most recent fully finished week (or the current week from Sunday on). */
 export function lastReviewWeek() {
@@ -63,7 +65,8 @@ export default async function reviewView(el, { arg }) {
   const photoOf = (from, to) => photos.filter(p => p.pose === 'front' && p.date >= from && p.date <= to).pop()
     || photos.filter(p => p.date >= from && p.date <= to).pop();
   const pNow = photoOf(start, end), pPrev = pNow ? photos.filter(p => p.pose === pNow.pose && p.date >= prevStart && p.date < start).pop() : null;
-  const [uNow, uPrev] = await Promise.all([pNow ? photoUrl(pNow.id) : null, pPrev ? photoUrl(pPrev.id) : null]);
+  const photosLocked = await isLocked();
+  const [uNow, uPrev] = photosLocked ? [null, null] : await Promise.all([pNow ? photoUrl(pNow.id) : null, pPrev ? photoUrl(pPrev.id) : null]);
 
   // ---- verdict + tips (rule-based) ----
   let verdict = 'Not enough weigh-ins to judge this week.', vcls = '';
@@ -92,6 +95,7 @@ export default async function reviewView(el, { arg }) {
     <div class="page-head">
       <div><h1>Weekly check-in</h1><div class="sub">${esc(fmtDate(start))} – ${esc(fmtDate(end, { day: 'numeric', month: 'short', year: 'numeric' }))}${isCurrent ? ' · in progress' : ''}</div></div>
       <div class="date-nav">
+        <button class="btn sm" id="rv-share">Share</button>
         <a class="btn ghost icon sm" href="#/review/${addDays(start, -7)}" aria-label="Previous week">${icon('left')}</a>
         ${start < weekKey(todayStr()) ? `<a class="btn ghost icon sm" href="#/review/${addDays(start, 7)}" aria-label="Next week">${icon('right')}</a>` : '<span class="btn ghost icon sm" style="visibility:hidden"></span>'}
       </div>
@@ -141,7 +145,7 @@ export default async function reviewView(el, { arg }) {
           </div></section>` : ''}
         <section class="card">
           <div class="card-head"><h2>${icon('camera')} This week vs last week</h2></div>
-          ${uNow ? `<div class="side-by-side">
+          ${photosLocked && pNow ? `<div class="row between"><span class="small muted">Photos are locked.</span><button class="btn sm" id="rv-unlock">Unlock</button></div>` : uNow ? `<div class="side-by-side">
             <figure>${uPrev ? `<img src="${uPrev}" alt="Last week">` : `<div class="empty small" style="aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border-radius:8px">No photo last week</div>`}<figcaption>${pPrev ? esc(fmtDate(pPrev.date)) : 'Last week'}</figcaption></figure>
             <figure><img src="${uNow}" alt="This week"><figcaption>${esc(fmtDate(pNow.date))}</figcaption></figure></div>`
           : `<p class="small muted">No photo this week. <a href="#/photos/camera">Take one</a>.</p>`}
@@ -153,6 +157,9 @@ export default async function reviewView(el, { arg }) {
       </div>
     </div>`;
 
+  $('#rv-share', el).onclick = () => shareSheet({ mode: 'week', weekStart: start });
+  const ul = $('#rv-unlock', el);
+  if (ul) ul.onclick = async () => { if (await requireUnlock()) reviewView(el, { arg: start }); };
   const apply = $('#rv-apply', el);
   if (apply) apply.onclick = async () => {
     await db.saveProfile({ ...profile, kcalTarget: suggested });

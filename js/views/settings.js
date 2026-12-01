@@ -2,9 +2,10 @@
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { CONFIG } from '../config.js';
-import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr, getTheme, setTheme } from '../util.js';
+import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr, getTheme, setTheme, sheet } from '../util.js';
 import { estimateTdee, weightTrend, trendAt, targetForRate } from '../calc.js';
 import * as AI from '../ai.js';
+import * as Lock from '../lock.js';
 
 const AI_HELP = {
   copy: 'No key. LeanLog copies a prompt; you paste it and the photo into any AI chat app (Claude, ChatGPT, Gemini), then paste the reply back.',
@@ -20,6 +21,8 @@ export default async function settingsView(el) {
   const connected = await sync.isConnected();
   const ai = await AI.getAiSettings();
   const reminders = await getReminders();
+  const lockCfg = await Lock.lockConfig();
+  const bioOk = await Lock.biometricsAvailable();
 
   el.innerHTML = `
     <div class="page-head"><h1>Settings</h1></div>
@@ -96,6 +99,18 @@ export default async function settingsView(el) {
         </section>
 
         <section class="card">
+          <div class="card-head"><h2>Photo lock</h2><span class="pill ${lockCfg ? 'good' : ''}">${lockCfg ? 'On' : 'Off'}</span></div>
+          <p class="small muted">Ask for a PIN${bioOk ? ' or your fingerprint/face' : ''} before progress photos show. It keeps people who pick up your phone out; it doesn't encrypt the photos.</p>
+          <div class="row wrap" style="margin-top:10px">
+            ${lockCfg ? `<button class="btn" id="lk-change">Change PIN</button>
+              ${bioOk ? `<button class="btn" id="lk-bio">${lockCfg.bio ? 'Turn off fingerprint/face' : 'Use fingerprint/face'}</button>` : ''}
+              <button class="btn ghost danger" id="lk-off">Turn off</button>`
+            : `<button class="btn primary" id="lk-on">Set a PIN</button>`}
+          </div>
+          <p class="small" id="lk-msg" style="margin-top:8px"></p>
+        </section>
+
+        <section class="card">
           <div class="card-head"><h2>Reminders</h2></div>
           <p class="small muted">Reminders live in your calendar, so your phone notifies you even when LeanLog is closed.</p>
           <div class="list" id="rm-list" style="margin-top:8px">${reminders.map((r, i) => `
@@ -134,6 +149,46 @@ export default async function settingsView(el) {
     const b = e.target.closest('[data-theme-opt]'); if (!b) return;
     setTheme(b.dataset.themeOpt);
     el.querySelectorAll('[data-theme-opt]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+  };
+
+  // ---- photo lock ----
+  const lkMsg = (t, cls = 'muted') => { const m = $('#lk-msg', el); m.className = 'small ' + cls; m.textContent = t; };
+  const pinSheet = (title) => sheet({
+    title,
+    render(body, close) {
+      body.innerHTML = `<p class="small muted" style="margin-bottom:12px">4 to 8 digits. There's no way to recover it, so pick one you'll remember.</p>
+        <label class="field"><span>New PIN</span><input id="pn1" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <label class="field" style="margin-top:10px"><span>Repeat PIN</span><input id="pn2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <p class="err" id="pn-err" style="margin-top:6px"></p>
+        <button class="btn primary block" id="pn-save" style="margin-top:10px">Save PIN</button>`;
+      $('#pn-save', body).onclick = async () => {
+        const a = $('#pn1', body).value, b = $('#pn2', body).value;
+        if (!/^\d{4,8}$/.test(a)) { $('#pn-err', body).textContent = 'Use 4 to 8 digits'; return; }
+        if (a !== b) { $('#pn-err', body).textContent = "The PINs don't match"; return; }
+        await Lock.setPin(a); close(true);
+      };
+    },
+  });
+  const lkOn = $('#lk-on', el);
+  if (lkOn) lkOn.onclick = async () => { if (await pinSheet('Set a photo PIN')) { toast('Photo lock on'); settingsView(el); } };
+  const lkChange = $('#lk-change', el);
+  if (lkChange) lkChange.onclick = async () => {
+    if (!(await Lock.requireUnlock('Enter your current PIN first.'))) return;
+    if (await pinSheet('Change photo PIN')) toast('PIN changed');
+  };
+  const lkOff = $('#lk-off', el);
+  if (lkOff) lkOff.onclick = async () => {
+    Lock.relock();
+    if (!(await Lock.requireUnlock('Unlock to turn the photo lock off.'))) return;
+    await Lock.disableLock(); toast('Photo lock off'); settingsView(el);
+  };
+  const lkBio = $('#lk-bio', el);
+  if (lkBio) lkBio.onclick = async () => {
+    try {
+      if (lockCfg.bio) { await Lock.disableBiometrics(); toast('Fingerprint/face unlock off'); }
+      else { await Lock.enableBiometrics(); toast('Fingerprint/face unlock on'); }
+      settingsView(el);
+    } catch (e) { lkMsg(e.name === 'NotAllowedError' ? 'Cancelled.' : "Couldn't set up fingerprint/face: " + e.message, 'err'); }
   };
 
   // ---- reminders ----
@@ -263,6 +318,7 @@ export default async function settingsView(el) {
 
   // ---- backup ----
   $('#bk-export', el).onclick = async () => {
+    if (!(await Lock.requireUnlock('The backup includes your photos, so unlock first.'))) return;
     toast('Preparing backup…');
     const records = await db.allRaw();
     const photos = {};

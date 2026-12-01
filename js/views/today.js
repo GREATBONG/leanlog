@@ -7,6 +7,7 @@ import { photoUrl } from './photos.js';
 import * as sync from '../sync.js';
 import { ago } from './settings.js';
 import { lastReviewWeek } from './review.js';
+import { isLocked } from '../lock.js';
 
 let unsubSync = null;
 let countedOnce = false;
@@ -66,6 +67,7 @@ export default async function todayView(el, { arg }) {
   // Week strip: last 7 days, filled where you weighed in.
   const wset = new Set(weights.map(w => w.date));
   const week = [...Array(7)].map((_, i) => addDays(date, i - 6));
+  const photosLocked = await isLocked();
   const mainPhoto = photoThumbs.find(x => x.p.pose === 'front') || photoThumbs[0];
   const w0 = workouts[0];
 
@@ -136,8 +138,8 @@ export default async function todayView(el, { arg }) {
       </a>
 
       <a class="card tap photo-tile" href="${mainPhoto ? `#/photos/${mainPhoto.p.id}` : `#/photos/camera?date=${date}`}">
-        ${mainPhoto?.url ? `<img src="${mainPhoto.url}" alt="${esc(mainPhoto.p.pose)} photo">` : `<div class="empty-photo">${icon('camera')}<span>Take today's photo</span></div>`}
-        ${mainPhoto ? `<span class="pill">${photos.length} photo${photos.length > 1 ? 's' : ''} · done</span>` : ''}
+        ${photosLocked && mainPhoto ? `<div class="empty-photo">${icon('photo')}<span>Photo taken · locked</span></div>` : mainPhoto?.url ? `<img src="${mainPhoto.url}" alt="${esc(mainPhoto.p.pose)} photo">` : `<div class="empty-photo">${icon('camera')}<span>Take today's photo</span></div>`}
+        ${mainPhoto && !photosLocked ? `<span class="pill">${photos.length} photo${photos.length > 1 ? 's' : ''} · done</span>` : ''}
       </a>
 
       ${isToday && left > 0 ? `<a class="card tap tile-link span2" href="#/food/${date}?ideas=1">
