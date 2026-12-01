@@ -202,7 +202,7 @@ async function addFoodSheet(date, meal, onDone) {
   if (changed) onDone();
 }
 
-export function srcLabel(s) { return { lib: 'Library', indb: 'INDB', usda: 'USDA', ai: 'AI', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
+export function srcLabel(s) { return { lib: 'Library', indb: 'INDB', usda: 'USDA', ai: 'AI', mfp: 'MFP', cfood: 'My food', off: 'Online', recent: 'Recent', entry: '' }[s] || ''; }
 
 export function buildRecents(rows) {
   const map = new Map();

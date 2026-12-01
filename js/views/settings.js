@@ -6,6 +6,7 @@ import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as tod
 import { estimateTdee, weightTrend, trendAt, targetForRate } from '../calc.js';
 import * as AI from '../ai.js';
 import * as Lock from '../lock.js';
+import { mfpImportSheet } from './mfp.js';
 
 const AI_HELP = {
   copy: 'No key. LeanLog copies a prompt; you paste it and the photo into any AI chat app (Claude, ChatGPT, Gemini), then paste the reply back.',
@@ -131,6 +132,7 @@ export default async function settingsView(el) {
           <div class="row wrap" style="margin-top:10px">
             <button class="btn" id="bk-export">${icon('upload', 'ic-sm')} Download backup</button>
             <label class="btn">Restore backup<input type="file" id="bk-import" accept=".json,application/json" hidden></label>
+            <button class="btn" id="bk-mfp">Import from MyFitnessPal</button>
           </div>
         </section>
 
@@ -317,6 +319,7 @@ export default async function settingsView(el) {
   })();
 
   // ---- backup ----
+  $('#bk-mfp', el).onclick = () => mfpImportSheet(() => settingsView(el));
   $('#bk-export', el).onclick = async () => {
     if (!(await Lock.requireUnlock('The backup includes your photos, so unlock first.'))) return;
     toast('Preparing backup…');
