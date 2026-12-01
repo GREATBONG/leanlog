@@ -2,7 +2,7 @@
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { CONFIG } from '../config.js';
-import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr } from '../util.js';
+import { $, esc, fmt, num, toast, icon, confirmSheet, downloadBlob, today as todayStr, getTheme, setTheme } from '../util.js';
 import { estimateTdee, weightTrend, trendAt, targetForRate } from '../calc.js';
 import * as AI from '../ai.js';
 
@@ -24,6 +24,17 @@ export default async function settingsView(el) {
     <div class="page-head"><h1>Settings</h1></div>
     <div class="desk-grid">
       <div class="col">
+        <section class="card">
+          <div class="card-head"><h2>Appearance</h2></div>
+          <div class="row between wrap" style="gap:10px">
+            <span class="small muted">Theme</span>
+            <div class="seg" id="s-theme" role="radiogroup" aria-label="Theme">
+              ${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button role="radio" data-theme-opt="${v}" aria-checked="${getTheme() === v}" class="${getTheme() === v ? 'on' : ''}">${l}</button>`).join('')}
+            </div>
+          </div>
+          <p class="tiny faint" style="margin-top:8px">Auto follows your phone's dark mode setting.</p>
+        </section>
+
         <section class="card">
           <div class="card-head"><h2>Your profile</h2></div>
           <div class="form-grid">
@@ -100,6 +111,13 @@ export default async function settingsView(el) {
         <p class="tiny faint" style="text-align:center">Food data: Indian Nutrient Databank (Vijayakumar, Dubasi, Awasthi and Jaacks, 2024), USDA FoodData Central (public domain) and Open Food Facts (ODbL).</p>
       </div>
     </div>`;
+
+  // ---- appearance ----
+  $('#s-theme', el).onclick = e => {
+    const b = e.target.closest('[data-theme-opt]'); if (!b) return;
+    setTheme(b.dataset.themeOpt);
+    el.querySelectorAll('[data-theme-opt]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+  };
 
   // ---- profile ----
   $('#s-suggest', el).onclick = () => {

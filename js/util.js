@@ -40,6 +40,23 @@ export function num(v) { if (v === '' || v == null) return null; const n = parse
 
 export function icon(name, cls = '') { return `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`; }
 
+// ---------- theme ----------
+/** 'auto' (follow the phone), 'light' or 'dark'. Saved on this device only. */
+export function getTheme() {
+  try { const t = localStorage.getItem('ll-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch { return 'auto'; }
+}
+export function setTheme(t) {
+  try { if (t === 'auto') localStorage.removeItem('ll-theme'); else localStorage.setItem('ll-theme', t); } catch {}
+  const root = document.documentElement;
+  if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+  // Browser/status bar colour: forced themes override both, auto restores the per-scheme values.
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  metas.forEach(m => {
+    const isDarkMeta = (m.getAttribute('media') || '').includes('dark');
+    m.setAttribute('content', t === 'dark' ? '#0F0F0E' : t === 'light' ? '#F3F2EF' : isDarkMeta ? '#0F0F0E' : '#F3F2EF');
+  });
+}
+
 /** Counts numbers marked data-count up from zero (first open only). Skipped for reduced motion. */
 export function countUp(root, ms = 650) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;

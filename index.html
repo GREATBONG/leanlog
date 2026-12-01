@@ -7,6 +7,17 @@
   <meta name="description" content="Fat loss tracker: weight, food, workouts, photos and measurements in one place.">
   <meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F0F0E" media="(prefers-color-scheme: dark)">
+  <script>
+    // Apply the saved theme before anything draws (no flash). Settings → Appearance changes it.
+    try {
+      var t = localStorage.getItem('ll-theme');
+      if (t === 'light' || t === 'dark') {
+        document.documentElement.setAttribute('data-theme', t);
+        var c = t === 'dark' ? '#0F0F0E' : '#F3F2EF';
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', c); });
+      }
+    } catch (e) {}
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
