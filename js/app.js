@@ -46,6 +46,35 @@ async function doRender() {
   }
   currentHash = location.hash; // views may rewrite the hash (e.g. a new workout gets its id)
   window.scrollTo(0, scroll);
+  if (!same) animateIn(view);
+}
+
+/** Tiles rise in one after another when you arrive on a screen (not on re-renders of the same screen). */
+function animateIn(view) {
+  view.classList.remove('enter');
+  [view.querySelector('.page-head'), ...view.querySelectorAll('.card')].filter(Boolean)
+    .forEach((el, i) => el.style.setProperty('--i', Math.min(i, 9)));
+  void view.offsetWidth;
+  view.classList.add('enter');
+  clearTimeout(animateIn.t);
+  animateIn.t = setTimeout(() => view.classList.remove('enter'), 1100);
+}
+
+// Opening animation: plays once per app launch, then fades into the app.
+const splashStart = performance.now();
+async function hideSplash() {
+  const sp = $('#splash');
+  if (!sp) return;
+  let seen = false;
+  try { seen = sessionStorage.getItem('ll-splash') === '1'; sessionStorage.setItem('ll-splash', '1'); } catch {}
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const minMs = seen ? 0 : reduced ? 350 : 1250;
+  const wait = minMs - (performance.now() - splashStart);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  sp.classList.add('done');
+  animateIn($('#view'));
+  window.dispatchEvent(new Event('splashdone'));
+  setTimeout(() => sp.remove(), 450);
 }
 
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -54,7 +83,7 @@ window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); }
 db.onChange(info => { if (info.kind === 'merge') render(); });
 
 if (!location.hash) location.replace('#/today');
-render();
+render().then(hideSplash, hideSplash);
 sync.init();
 
 // Ask Chrome to keep our data even when the phone is low on space (no prompt on Android; granted for installed apps).

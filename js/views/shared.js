@@ -3,12 +3,15 @@ import * as db from '../db.js';
 import { $, esc, sheet, toast, num, fmt, fmtDay, addDays, today, icon, confirmSheet } from '../util.js';
 import { navyBodyFat } from '../calc.js';
 
-export function dateNav(date, base) {
+export function dateNav(date, base, { compact = false } = {}) {
   const next = addDays(date, 1);
   const isFuture = next > today();
+  if (compact && isFuture) {
+    return `<div class="date-nav"><a class="btn ghost icon sm round" href="#/${base}/${addDays(date, -1)}" aria-label="Previous day">${icon('left')}</a></div>`;
+  }
   return `<div class="date-nav">
     <a class="btn ghost icon sm" href="#/${base}/${addDays(date, -1)}" aria-label="Previous day">${icon('left')}</a>
-    <span class="lbl">${esc(fmtDay(date))}</span>
+    ${compact ? '' : `<span class="lbl">${esc(fmtDay(date))}</span>`}
     ${isFuture ? `<span class="btn ghost icon sm" style="visibility:hidden"></span>` : `<a class="btn ghost icon sm" href="#/${base}/${next}" aria-label="Next day">${icon('right')}</a>`}
   </div>`;
 }

@@ -5,16 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LeanLog</title>
   <meta name="description" content="Fat loss tracker: weight, food, workouts, photos and measurements in one place.">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F0F0E" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Geist:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <div class="sp-glow"></div>
+    <div class="sp-inner">
+      <svg class="sp-mark" width="88" height="88" viewBox="0 0 64 64"><path d="M18 12 V36 Q18 46 28 46 H42" fill="none" stroke="#F4F3EF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="46" r="6.5" fill="#FF5A1F"/></svg>
+      <div class="sp-word"><span style="--i:0">l</span><span style="--i:1">e</span><span style="--i:2">a</span><span style="--i:3">n</span><span class="e" style="--i:4">l</span><span class="e" style="--i:5">o</span><span class="e" style="--i:6">g</span></div>
+    </div>
+  </div>
   <div id="app">
     <nav id="nav" aria-label="Main">
-      <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>LeanLog</span></div>
+      <div class="brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M22 14 V36 Q22 46 32 46 H42" fill="none" stroke="#F4F3EF" stroke-width="7" stroke-linecap="round"/><circle cx="46" cy="46" r="6" fill="#FF5A1F"/></svg><span>lean<i>log</i></span></div>
       <a href="#/today" data-route="today"><svg class="ic"><use href="#i-home"/></svg><span>Today</span></a>
       <a href="#/food" data-route="food"><svg class="ic"><use href="#i-food"/></svg><span>Food</span></a>
       <a href="#/train" data-route="train"><svg class="ic"><use href="#i-dumbbell"/></svg><span>Train</span></a>

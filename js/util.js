@@ -40,6 +40,22 @@ export function num(v) { if (v === '' || v == null) return null; const n = parse
 
 export function icon(name, cls = '') { return `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`; }
 
+/** Counts numbers marked data-count up from zero (first open only). Skipped for reduced motion. */
+export function countUp(root, ms = 650) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-count]').forEach(el => {
+    const target = parseFloat(el.dataset.count), dp = +(el.dataset.dp || 0);
+    if (!isFinite(target) || target === 0) return;
+    const t0 = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(target * e, dp);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 export function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
 // ---------- toast ----------

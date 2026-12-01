@@ -59,7 +59,9 @@ export function chart(container, opts) {
     if (s.kind === 'bars') return pts.map(p => `<rect class="barc ${p.over ? 'over' : ''}" x="${x(p.date) - barW / 2}" y="${y(p.v)}" width="${barW}" height="${Math.max(0, y(opts.zero ? 0 : ymin) - y(p.v))}" rx="2"/>`).join('');
     if (s.kind === 'dots') return pts.map(p => `<circle class="${s.cls || 'raw'}" cx="${x(p.date)}" cy="${y(p.v)}" r="${days > 120 ? 1.6 : 2.6}"/>`).join('');
     if (pts.length < 2) return pts.map(p => `<circle class="${s.cls}" cx="${x(p.date)}" cy="${y(p.v)}" r="3" style="fill:var(--accent)"/>`).join('');
-    return `<polyline class="${s.cls || 'trend'}" points="${pts.map(p => `${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')}"/>`;
+    const last = pts[pts.length - 1];
+    return `<polyline class="${s.cls || 'trend'}" points="${pts.map(p => `${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')}"/>`
+      + ((s.cls || 'trend') === 'trend' ? `<circle class="enddot" cx="${x(last.date).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4.5"/>` : '');
   }).join('');
   const hl = (opts.hlines || []).filter(h => h.v >= ymin && h.v <= ymax).map(h => `<line class="${h.cls}" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(h.v)}" y2="${y(h.v)}"/>`).join('');
 

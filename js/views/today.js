@@ -1,6 +1,6 @@
 // Today: the daily dashboard — weight, food totals, photo, workout, quick actions.
 import * as db from '../db.js';
-import { esc, fmt, signed, fmtDay, today as todayStr, daysBetween, icon, addDays } from '../util.js';
+import { esc, fmt, fmtDay, today as todayStr, daysBetween, icon, addDays, parseDate, countUp } from '../util.js';
 import { weightTrend, trendAt, weeklyRate, sumNutrients } from '../calc.js';
 import { dateNav, weightSheet, measureSheet } from './shared.js';
 import { photoUrl } from './photos.js';
@@ -9,6 +9,7 @@ import { ago } from './settings.js';
 import { lastReviewWeek } from './review.js';
 
 let unsubSync = null;
+let countedOnce = false;
 
 export default async function todayView(el, { arg }) {
   const date = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : todayStr();
@@ -38,88 +39,109 @@ export default async function todayView(el, { arg }) {
     if (toGo > 0 && rate && rate < -0.05) goalLine += ` · about ${Math.ceil(toGo / -rate)} weeks at this pace`;
   }
 
-  const bar = (v, t) => `<div class="bar ${v > t * 1.02 ? 'over' : ''}"><i style="width:${Math.min(100, t ? (v / t) * 100 : 0)}%"></i></div>`;
-  const macro = (label, v, t, color) => `<div class="macro-row"><span class="muted">${label}</span>
-    <div class="bar"><i style="width:${t ? Math.min(100, (v / t) * 100) : 0}%;background:${color}"></i></div>
-    <span class="num">${fmt(v)}${t ? ` / ${fmt(t)}` : ''} g</span></div>`;
+  const pct = (v, t) => (t ? Math.min(100, (v / t) * 100) : 0);
+  const macro = (label, v, t, color) => `<div class="macro"><span>${label}</span>
+    <div class="bar"><i style="width:${pct(v, t)}%;background:${color}"></i></div>
+    <b>${fmt(v)}${t ? `<span class="faint"> / ${fmt(t)}</span>` : ''} g</b></div>`;
 
   const photoThumbs = await Promise.all(photos.map(async p => ({ p, url: await photoUrl(p.id) })));
   // Weekly check-in banner: the last finished week has weigh-ins and hasn't been opened on this device.
   const rw = lastReviewWeek();
   const showReview = date === todayStr() && (await db.kvGet('reviewSeen')) !== rw && weights.some(w => w.date >= rw && w.date <= addDays(rw, 6));
 
+  const isToday = date === todayStr();
+  const h = new Date().getHours();
+  const hello = !isToday ? (dayN > 0 ? `Day ${dayN}` : 'Looking back') : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const title = isToday ? parseDate(date).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' }) : fmtDay(date);
+
+  // Sparkline: last 30 days of trend weight.
+  const sp = trend.filter(r => r.date > addDays(date, -30) && r.date <= date);
+  let spark = '';
+  if (sp.length >= 2) {
+    const vs = sp.map(r => r.trend), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    spark = `<svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="${sp.map((r, i) => `${(i / (sp.length - 1) * 100).toFixed(1)},${(4 + (1 - (r.trend - lo) / span) * 28).toFixed(1)}`).join(' ')}"/></svg>`;
+  }
+  // Week strip: last 7 days, filled where you weighed in.
+  const wset = new Set(weights.map(w => w.date));
+  const week = [...Array(7)].map((_, i) => addDays(date, i - 6));
+  const mainPhoto = photoThumbs.find(x => x.p.pose === 'front') || photoThumbs[0];
+  const w0 = workouts[0];
+
   el.innerHTML = `
     <div class="page-head">
-      <div><h1>${date === todayStr() ? 'Today' : esc(fmtDay(date))}</h1>
-        <div class="sub row wrap" style="gap:6px">${dayN && dayN > 0 ? `Day ${dayN}` : 'Welcome'}${streak > 1 ? ` · ${streak}-day weigh-in streak` : ''}
-          <button class="pill" id="t-sync" hidden><span class="sync-dot"></span><span></span></button></div></div>
-      ${dateNav(date, 'today')}
+      <div style="min-width:0"><div class="hello">${esc(hello)}</div><h1>${esc(title)}</h1></div>
+      <div class="row" style="gap:2px;flex:none">
+        <button class="pill" id="t-sync" hidden><span class="sync-dot"></span><span></span></button>
+        ${dateNav(date, 'today', { compact: true })}
+        <a class="btn icon round ghost hide-desk" href="#/settings" aria-label="Settings">${icon('settings')}</a>
+      </div>
     </div>
 
     ${!profile.heightCm || !profile.goalWeight ? `
-      <a class="card tap" href="#/settings" style="display:block;text-decoration:none;color:inherit;margin-bottom:12px;border-color:var(--accent)">
-        <div class="row between"><div><h3>Set up your profile</h3><p class="muted small">Height, goal weight and calorie target. It takes a minute.</p></div>${icon('right')}</div>
-      </a>` : ''}
-    ${showReview ? `
-      <a class="card tap" href="#/review/${rw}" style="display:block;text-decoration:none;color:inherit;margin-bottom:12px;background:var(--accent-bg);border-color:transparent">
-        <div class="row between" style="color:var(--accent-text)"><div><h3>Your weekly check-in is ready</h3><p class="small">How last week went, with tips and a check on your calorie target.</p></div>${icon('right')}</div>
+      <a class="card tap ink tile-link" href="#/settings" style="margin-bottom:12px">
+        <div class="grow"><h3>Set up your profile</h3><p class="small" style="opacity:.7">Height, goal weight and calorie target. It takes a minute.</p></div>${icon('right')}
       </a>` : ''}
 
-    <div class="desk-grid">
-      <div class="col">
-        <section class="card">
-          <div class="card-head"><h2>${icon('scale')} Weight</h2>
-            <button class="btn sm ${wToday ? '' : 'primary'}" id="t-weigh">${wToday ? 'Edit' : 'Log weight'}</button></div>
-          <div class="row between" style="align-items:flex-end">
-            <div><div class="label">Trend weight</div><div class="big">${tNow ? fmt(tNow, 1) : '–'} <span class="mid muted">kg</span></div>
-              <div class="small muted" style="margin-top:2px">${wToday ? `Scale today: ${fmt(wToday.kg, 1)} kg` : 'Not weighed yet'}</div></div>
-            <div style="text-align:right"><div class="label">Per week</div>
-              <div class="mid ${rate == null ? '' : rate < 0 ? 'good' : rate > 0.1 ? 'bad' : ''}">${rate == null ? '–' : signed(rate, 2)}</div></div>
-          </div>
-          ${goalLine ? `<div class="pill accent" style="margin-top:10px">${esc(goalLine)}</div>` : ''}
-        </section>
-
-        <a class="card tap" href="#/food/${date}" style="display:block;text-decoration:none;color:inherit">
-          <div class="card-head"><h2>${icon('food')} Food</h2><span class="small ${left < 0 ? 'bad' : 'muted'}">${left >= 0 ? `${fmt(left)} kcal left` : `${fmt(-left)} kcal over`}</span></div>
-          <div class="row between"><span class="mid num">${fmt(tot.kcal)} <span class="small muted">/ ${fmt(kcalT)} kcal</span></span></div>
-          <div style="margin-top:8px">${bar(tot.kcal, kcalT)}</div>
+    <div class="bento">
+      <a class="card tap hero-tile span2" href="#/food/${date}" style="color:inherit;text-decoration:none">
+        <div class="orb" style="width:170px;height:170px;right:-40px;top:-50px;opacity:.75"></div>
+        <div class="row between"><span class="eyebrow">${left >= 0 ? 'Calories left' : 'Over target'}</span>${dayN > 0 ? `<span class="pill accent">Day ${dayN}</span>` : ''}</div>
+        <div class="hero ${left < 0 ? 'bad' : ''}" style="margin-top:14px" data-count="${Math.abs(Math.round(left))}">${fmt(Math.abs(left))}</div>
+        <div class="small muted" style="margin-top:6px">of ${fmt(kcalT)} kcal · ${fmt(tot.kcal)} eaten</div>
+        <div class="macros">
           ${macro('Protein', tot.protein, profile.proteinTarget, 'var(--protein)')}
           ${macro('Carbs', tot.carbs, profile.carbsTarget, 'var(--carbs)')}
           ${macro('Fat', tot.fat, profile.fatTarget, 'var(--fat)')}
-        </a>
+        </div>
+      </a>
+
+      <button class="card tap" id="t-weigh" style="text-align:left;font:inherit;color:inherit;cursor:pointer">
+        <div class="row between"><span class="eyebrow">Weight</span>${icon(wToday ? 'edit' : 'plus', 'ic-sm')}</div>
+        <div class="mid" style="margin-top:12px">${tNow ? `<span data-count="${tNow}" data-dp="1">${fmt(tNow, 1)}</span><span class="unit">kg</span>` : '–'}</div>
+        ${spark}
+        <div style="margin-top:10px">${rate != null ? `<span class="pill ${rate < -0.02 ? 'good' : rate > 0.1 ? 'bad' : ''}">${rate < 0 ? '↓' : rate > 0 ? '↑' : ''} ${fmt(Math.abs(rate), 2)} kg/wk</span>` : `<span class="small muted">${wToday ? `Scale: ${fmt(wToday.kg, 1)} kg` : 'Tap to weigh in'}</span>`}</div>
+        ${goalLine ? `<div class="tiny muted" style="margin-top:8px">${esc(goalLine)}</div>` : ''}
+      </button>
+
+      <div class="card mist">
+        <span class="eyebrow">Streak</span>
+        <div class="mid" style="margin-top:12px"><span data-count="${streak}">${streak}</span><span class="unit">day${streak === 1 ? '' : 's'}</span></div>
+        <div class="small" style="opacity:.72">${streak ? 'weighed in daily' : 'weigh in to start one'}</div>
+        <div class="week-strip">${week.map(d => `<b class="${wset.has(d) ? 'on' : ''}">${parseDate(d).toLocaleDateString('en-IN', { weekday: 'narrow' })}</b>`).join('')}</div>
       </div>
 
-      <div class="col">
-        <section class="card">
-          <div class="card-head"><h2>${icon('camera')} Daily photo</h2>
-            <a class="btn sm ${photos.length ? '' : 'primary'}" href="#/photos/camera?date=${date}">${photos.length ? 'Add another' : 'Take photo'}</a></div>
-          ${photos.length ? `<div class="row wrap">${photoThumbs.map(({ p, url }) =>
-            `<a href="#/photos/${p.id}"><img class="thumb" src="${url || ''}" alt="${esc(p.pose)} photo"></a>`).join('')}
-            <span class="small muted">${photos.map(p => p.pose).join(', ')}</span></div>`
-          : `<p class="small muted">Same spot, same light, same time each day. The camera shows a faint copy of your last photo to line up with.</p>`}
-        </section>
+      <a class="card tap ${w0 ? 'ember' : ''}" href="${w0 ? `#/train/${w0.id}` : `#/train/new?date=${date}`}" style="color:${w0 ? '#fff' : 'inherit'};text-decoration:none">
+        <div class="row between"><span class="eyebrow">Workout</span>${icon(w0 ? 'right' : 'plus', 'ic-sm')}</div>
+        <div class="mid" style="margin-top:12px">${esc(w0 ? (w0.title || 'Workout') : 'Rest day?')}</div>
+        <div class="small ${w0 ? '' : 'muted'}" style="margin-top:6px;${w0 ? 'opacity:.85' : ''}">${esc(w0 ? (w0.durationMin ? w0.durationMin + ' min · ' : '') + summarizeWorkout(w0) : 'Tap to log a session')}${workouts.length > 1 ? ` · +${workouts.length - 1} more` : ''}</div>
+      </a>
 
-        <section class="card">
-          <div class="card-head"><h2>${icon('dumbbell')} Workout</h2>
-            <a class="btn sm ${workouts.length ? '' : 'primary'}" href="#/train/new?date=${date}">${workouts.length ? 'Add' : 'Start workout'}</a></div>
-          ${workouts.length ? `<div class="list">${workouts.map(w => `
-            <a class="list-item tap" href="#/train/${w.id}" style="text-decoration:none;color:inherit">
-              <div class="grow"><div class="t">${esc(w.title || 'Workout')}</div>
-              <div class="s ellipsis">${esc(summarizeWorkout(w))}</div></div>${icon('right', 'ic-sm')}</a>`).join('')}</div>`
-          : `<p class="small muted">Rest day? That's fine too. Log a walk or a session when you do one.</p>`}
-        </section>
+      <a class="card tap photo-tile" href="${mainPhoto ? `#/photos/${mainPhoto.p.id}` : `#/photos/camera?date=${date}`}">
+        ${mainPhoto?.url ? `<img src="${mainPhoto.url}" alt="${esc(mainPhoto.p.pose)} photo">` : `<div class="empty-photo">${icon('camera')}<span>Take today's photo</span></div>`}
+        ${mainPhoto ? `<span class="pill">${photos.length} photo${photos.length > 1 ? 's' : ''} · done</span>` : ''}
+      </a>
 
-        <section class="card">
-          <div class="card-head"><h2>${icon('tape')} Measurements</h2>
-            <button class="btn sm" id="t-meas">${lastMeas && lastMeas.date === date ? 'Edit' : 'Measure'}</button></div>
-          ${lastMeas ? `<p class="small muted">Last: ${esc(fmtDay(lastMeas.date))}${lastMeas.waist ? ` · waist ${fmt(lastMeas.waist, 1)} cm` : ''}${(lastMeas.bfManual ?? lastMeas.bfNavy) ? ` · body fat ${fmt(lastMeas.bfManual ?? lastMeas.bfNavy, 1)}%` : ''}</p>` : ''}
-          ${measDue ? `<p class="small ${lastMeas ? 'warn' : 'muted'}" style="margin-top:4px">${lastMeas ? 'Due this week.' : 'Measure once a week. It often shows fat loss when the scale is stuck.'}</p>` : ''}
-        </section>
+      ${showReview ? `<a class="card tap tile-link span2" href="#/review/${rw}">
+        <div class="icon-chip">${icon('chart')}</div>
+        <div class="grow"><div style="font-weight:600">Your weekly check-in is ready</div><div class="small muted">How last week went, with tips and a target check</div></div>${icon('right', 'ic-sm')}
+      </a>` : ''}
+
+      <div class="card tile-link span2">
+        <div class="icon-chip" style="background:var(--mist);color:var(--mist-text)">${icon('tape')}</div>
+        <div class="grow"><div style="font-weight:600">Measurements</div>
+          <div class="small ${measDue && lastMeas ? 'warn' : 'muted'}">${lastMeas ? `${esc(fmtDay(lastMeas.date))}${lastMeas.waist ? ` · waist ${fmt(lastMeas.waist, 1)} cm` : ''}${(lastMeas.bfManual ?? lastMeas.bfNavy) ? ` · ${fmt(lastMeas.bfManual ?? lastMeas.bfNavy, 1)}% fat` : ''}${measDue ? ' · due' : ''}` : 'Weekly tape check: waist, neck, hips'}</div></div>
+        <button class="btn sm" id="t-meas">${lastMeas && lastMeas.date === date ? 'Edit' : 'Measure'}</button>
       </div>
     </div>`;
 
   el.querySelector('#t-weigh').onclick = () => weightSheet(date, rerender);
   el.querySelector('#t-meas').onclick = () => measureSheet(date, rerender);
+  if (!countedOnce) {
+    countedOnce = true;
+    const sp = document.getElementById('splash');
+    if (sp && !sp.classList.contains('done')) window.addEventListener('splashdone', () => countUp(el), { once: true });
+    else countUp(el);
+  }
 
   // Sync status chip: shows when Drive is connected; tap to sync (re-signs in if the hour-long token expired).
   if (unsubSync) unsubSync();

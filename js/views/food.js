@@ -45,14 +45,14 @@ export default async function foodView(el, { arg }) {
 
   el.innerHTML = `
     <div class="page-head"><div><h1>Food</h1><div class="sub">${esc(fmtDay(date))}</div></div>
-      <div class="row"><button class="btn sm" id="fd-ai">${icon('camera', 'ic-sm')} Scan meal</button>${dateNav(date, 'food')}</div></div>
+      ${dateNav(date, 'food')}</div>
+    <button class="btn ember fab" id="fd-ai">${icon('camera', 'ic-sm')} Scan meal</button>
     <div class="desk-grid">
       <div class="col">
         <section class="card">
           <div class="row between" style="align-items:flex-end">
-            <div><div class="label">Eaten</div><div class="big">${fmt(tot.kcal)}</div></div>
-            <div style="text-align:center"><div class="label">Target</div><div class="mid muted">${fmt(kcalT)}</div></div>
-            <div style="text-align:right"><div class="label">${left >= 0 ? 'Left' : 'Over'}</div><div class="mid ${left < 0 ? 'bad' : 'good'}">${fmt(Math.abs(left))}</div></div>
+            <div><div class="eyebrow">Eaten</div><div class="hero" style="font-size:48px;margin-top:8px">${fmt(tot.kcal)}<span class="unit" style="font-size:15px">/ ${fmt(kcalT)}</span></div></div>
+            <div style="text-align:right"><div class="eyebrow">${left >= 0 ? 'Left' : 'Over'}</div><div class="mid ${left < 0 ? 'bad' : ''}" style="margin-top:8px">${fmt(Math.abs(left))}</div></div>
           </div>
           <div class="bar ${left < 0 ? 'over' : ''}" style="margin-top:10px"><i style="width:${pct(tot.kcal, kcalT)}%"></i></div>
           <div class="grid3" style="margin-top:12px">
@@ -66,7 +66,8 @@ export default async function foodView(el, { arg }) {
         ${mealBlock(MEALS[0])}
       </div>
       <div class="col">${MEALS.slice(1).map(mealBlock).join('')}</div>
-    </div>`;
+    </div>
+    <div style="height:64px" aria-hidden="true"></div>`;
 
   el.onclick = async e => {
     if (e.target.closest('#fd-ai')) return aiMealSheet(date, defaultMeal(), rerender);
